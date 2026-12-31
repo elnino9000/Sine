@@ -8,7 +8,9 @@ const Debrid = (()=>{
     pending.delete(id);
     try{
       const value=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(data),c=>c.charCodeAt(0))));
-      if(value.error)p.reject(Error(value.error));
+      if(value.error)p.reject(Object.assign(Error(value.error),{
+        status:value.status,stage:value.stage,reason:value.reason,serviceCode:value.serviceCode
+      }));
       else p.resolve(value);
     }catch{p.reject(Error('Geçersiz Real-Debrid yanıtı.'))}
   };
@@ -67,6 +69,8 @@ const Debrid = (()=>{
         const files=(state.files||[]).filter(f=>Number(f.selected)===1);
         if(files.length!==state.links?.length)throw Error('Paket bağlantıları dosyalarla eşleşmedi.');
         const matches=candidates(files,item.episode);
+        if(item.reused&&item.episode&&!matches.length&&candidates(files).every(f=>/\b(?:s\d+e\d+|\d+x\d+)\b/i.test(f.path)))
+          throw Error('Bu pakette seçili bölüm hazır değil.');
         const options=matches.length?matches:candidates(files);
         if(!options.length)throw Error('Video dosyası bulunamadı.');
         const exact=matches.filter(f=>item.filename&&f.path.split('/').pop()===item.filename);
@@ -83,6 +87,41 @@ const Debrid = (()=>{
     }
     throw Error('Henüz hazır değil. Aynı sonuca dokunarak tekrar kontrol et.');
   }
-  return {call,resolve,candidates};
+  function accountRows(ready,rows,x,ep){
+    const existing=new Set(rows.map(r=>r.hash));
+    const clean=s=>String(s||'').normalize('NFKD').toLowerCase().replace(/ı/g,'i')
+      .replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+    const names=[x.n,x.originalTitle].map(clean).filter(Boolean);
+    const result=[];
+    for(const row of ready.values()){
+      if(row.status!=='downloaded'||existing.has(row.hash)||!row.filename)continue;
+      const name=clean(row.filename);
+      const title=names.find(n=>name.startsWith(n+' '));
+      if(!title)continue;
+      const suffix=name.slice(title.length+1);
+      if(ep){
+        if(!ep[0]||!ep[1]||!new RegExp('^(?:[0-9]{4} )?(?:s0*'+ep[0]+' ?e0*'+ep[1]+'|0*'+ep[0]+'x0*'+ep[1]+')(?: |$)').test(suffix))continue;
+      }else if(!/^\d{4}$/.test(x.y)||suffix.split(' ')[0]!==x.y||/\bs\d+e\d+\b/.test(suffix))continue;
+      const quality=Number(name.match(/\b(2160|1080|720|480)p?\b/)?.[1]||(/\b4k\b/.test(name)?2160:0));
+      result.push({hash:row.hash,file:'library',title:row.filename,filename:row.filename,quality,
+        hosts:new Set(['Real-Debrid']),tags:[],seeds:0,bytes:row.bytes||0,fromAccount:true});
+    }
+    return result;
+  }
+  function useReady(item,row){
+    if(!row||!row.id||!item.hash||row.hash!==item.hash||row.status!=='downloaded'||item.link||item.id)return;
+    item.id=row.id;
+    item.reused=true;
+  }
+
+  function describe(error,operation){
+    const stage=error.stage||operation;
+    const label={check:'Hesap kontrolü',add:'Kaynak ekleme',info:'Kaynak kontrolü',select:'Dosya seçimi',open:'Bağlantı alma'}[stage]||'Oynatma';
+    const blocked=error.status===451||/HTTP 451\b/.test(error.message);
+    const code=Number.isInteger(error.serviceCode)?' · RD '+error.serviceCode:'';
+    const message=blocked?(error.reason==='infringing_file'?'Real-Debrid dosyayı telif nedeniyle reddetti (451)':'Yasal nedenlerle erişilemiyor (451)'):error.message;
+    return {stage,blocked,message:label+' · '+message+code};
+  }
+  return {call,resolve,candidates,describe,useReady,accountRows};
 })();
 if(typeof module!=='undefined')module.exports=Debrid;

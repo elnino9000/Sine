@@ -19,7 +19,7 @@ const S=window.S={toast};
 /* ---------- TMDB ---------- */
 const TT=6*36e5,mem=new Map;async function T(p,q={},k=key){const v4=k.length>60,u=new URL('https://api.themoviedb.org/3'+p);u.search=new URLSearchParams({language:'tr-TR',...q,...(v4?{}:{api_key:k})});const c='c:'+p+JSON.stringify(q);if(mem.has(c))return mem.get(c);const d=get(c);if(d&&Date.now()-d.t<TT)return d.d;const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8500);const z=fetch(u,{signal:controller.signal,headers:v4?{Authorization:'Bearer '+k}:{}}).then(async r=>{if(!r.ok)throw Object.assign(new Error('tmdb'),{s:r.status});const j=await r.json();if(!q.append_to_response&&!q.query)put(c,{t:Date.now(),d:j});return j}).finally(()=>clearTimeout(timer));mem.set(c,z);z.catch(()=>mem.delete(c));return z}
 const im=(p,s)=>p?`https://image.tmdb.org/t/p/${s}${p}`:'';
-const tm=(x,t)=>{t=x.media_type||t||(x.title?'movie':'tv');return{k:`tmdb:${t}/${x.id}`,t,id:x.id,original:x.original_language,n:x.title||x.name||'',h:x.title||x.name||'',p:im(x.poster_path,'w342'),b:im(x.backdrop_path,'w1280'),l:im(x.backdrop_path,'w780'),y:(x.release_date||x.first_air_date||'').slice(0,4),v:x.vote_average||0,o:x.overview||''}},tms=(l,t)=>(l||[]).map(x=>tm(x,t)).filter(x=>x.t!=='person'&&(x.p||x.b));
+const tm=(x,t)=>{t=x.media_type||t||(x.title?'movie':'tv');return{k:`tmdb:${t}/${x.id}`,t,id:x.id,original:x.original_language,originalTitle:x.original_title||x.original_name,n:x.title||x.name||'',h:x.title||x.name||'',p:im(x.poster_path,'w342'),b:im(x.backdrop_path,'w1280'),l:im(x.backdrop_path,'w780'),y:(x.release_date||x.first_air_date||'').slice(0,4),v:x.vote_average||0,o:x.overview||''}},tms=(l,t)=>(l||[]).map(x=>tm(x,t)).filter(x=>x.t!=='person'&&(x.p||x.b));
 
 /* ---------- ortak parçalar ---------- */
 const reg=new Map,R=l=>(l.forEach(x=>reg.set(x.k,x)),l),pic=(u,a='')=>u?`<img data-s="${E(u)}" alt="${E(a)}" decoding="async">`:`<em class="x">${E(a)}</em>`;
@@ -343,11 +343,11 @@ async function rdPlay(x,item,bas,inline){
    oynat({...x,k:x.rd?x.k:'rd:'+item.hash+':'+(item.fileId??item.link.split('/').pop()),rd:item.link,release:item.filename||x.release,oy:1},bas,url);
  }catch(e){
    if(!current()||inline&&!inline.current())return;
-   const action={add:'Kaynak ekleme',info:'Kaynak kontrolü',select:'Dosya seçimi',open:'Bağlantı alma'}[stage]||'Oynatma';
-   const message=action+' · '+(e.message.includes('HTTP 451')?'Real-Debrid erişime izin vermedi (451)':e.message);
+   const failure=Debrid.describe(e,stage);
+   const message=failure.message;
    if(inline){
      if(page)geri();
-     inline.error(message);
+     inline.error(message,failure);
    }else update(message);
  }finally{
    clearTimeout(timer);
@@ -442,7 +442,25 @@ function torrentAc(x,target){
  $('.options',o).onclick=()=>{config.hidden=!config.hidden};
  $('.config .B',o).onclick=()=>{config.hidden=true;scan()};
  let run,rows=[],limit=30,filter=0,busy=true,imdb=x.imdb;
- let active=null,ready=new Map();
+ let active=null,ready=new Map(),accountCheck,inventory=Promise.resolve();
+ const diagnosis=document.createElement('div');
+ diagnosis.className='rdDiagnosis';
+ diagnosis.hidden=true;
+ filters.after(diagnosis);
+ async function diagnose(failure){
+   if(!failure.blocked||accountCheck)return;
+   const gen=cloudGeneration;
+   accountCheck=failure.stage==='check'?Promise.resolve('Hesap kontrolü 451 ile reddedildi.'):
+     Debrid.call('check').then(user=>user.type==='premium'?'Premium hesap doğrulandı.':'Hesap doğrulandı, Premium etkin değil.')
+       .catch(e=>Debrid.describe(e,'check').message);
+   const pending=accountCheck,status=await pending;
+   if(pending!==accountCheck||life.signal.aborted||gen!==cloudGeneration)return;
+   diagnosis.hidden=false;
+   diagnosis.textContent=status;
+   const button=document.createElement('button');
+   button.className='c';button.textContent='Hesabım';button.onclick=rdAccount;
+   diagnosis.append(button);
+ }
  const items=new Map(),life=new AbortController();
  const observer=new MutationObserver(()=>{if(!o.classList.contains('on')){run?.abort();life.abort();observer.disconnect()}});
  observer.observe(o,{attributes:true,attributeFilter:['class']});
@@ -487,11 +505,13 @@ function torrentAc(x,target){
  function render(){
    $$('[data-q]',filters).forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.q)===filter)));
    retry.classList.toggle('spin',busy);
-   const matches=Tarama.visible(rows,filter);
    const ep=tv?[Number(season.value),Number(episode.value)]:null;
+   const account=Debrid.accountRows(ready,rows,x,ep);
+   const matches=Tarama.visible([...account,...rows],filter);
    const keyOf=r=>ep+':'+(r.direct||r.hash+':'+r.file);
    const eligible=matches.filter(r=>!items.get(keyOf(r))?.message);
    const cached=eligible.filter(r=>ready.has(r.hash));
+   if(!filter&&cached.length)matches.sort((a,b)=>Number(ready.has(b.hash))-Number(ready.has(a.hash)));
    const best=Tarama.recommend(cached.length?cached:eligible,TV);
    const auto=$('.autoPlay',o);
    auto.disabled=!best||!!active||busy;
@@ -505,6 +525,10 @@ function torrentAc(x,target){
      b.innerHTML=`<b>${r.quality?labels[r.quality]||r.quality+'p':'—'}</b><div><strong>${size}<em>${E(r.tags.join(' · '))}</em></strong><small>${E(names)}</small></div>
        <span aria-label="${r.seeds} paylaşan">${r.seeds?I('pro')+r.seeds:''}</span>${I('oyn')}`;
      const id=keyOf(r);
+     if(r.fromAccount){
+       $('strong',b).textContent=r.bytes?size:'Real-Debrid';
+       $('small',b).textContent=r.filename;
+     }
      if(best===r||ready.has(r.hash)){
        const badge=document.createElement('small');badge.className='pick';badge.textContent=[best===r?'Önerilen':'',ready.has(r.hash)?'Hesabımda':''].filter(Boolean).join(' · ');
        $('div',b).prepend(badge);
@@ -520,18 +544,20 @@ function torrentAc(x,target){
          $('div',b).append(note);
        }
      }
-     b.onclick=()=>{
+     b.onclick=async()=>{
        if(active===item)return;
-       const existing=ready.get(r.hash);
-       if(existing&&!item.id){item.id=existing.id;item.reused=true}
        if(active)active.message='';
        active=null;
        if(r.direct)return oynat({...selected,k:'direct:'+imdb+':'+ep,directResume:true},false,r.direct);
        const attempt={};item.attempt=attempt;active=item;item.message='';render();
        const current=()=>active===item&&item.attempt===attempt&&!life.signal.aborted&&o.classList.contains('on');
+       await inventory;
+       if(!current())return;
+       Debrid.useReady(item,ready.get(r.hash));
+       if(r.fromAccount&&!item.id){active=null;item.message='Hesap kaydı artık yok. Yenile.';render();return}
        rdPlay(selected,item,false,{
          current,update:msg=>{item.message=msg;render()},
-         error:msg=>{item.failure=msg;if(item.reused&&msg.includes('404')){ready.delete(r.hash);delete item.id;delete item.reused;cloudCache=null}},
+         error:(msg,failure)=>{item.failure=msg;diagnose(failure);if(item.reused&&msg.includes('404')){ready.delete(r.hash);delete item.id;delete item.reused;cloudCache=null}},
          finish:()=>{if(current()){active=null;item.message=item.failure||'';item.failure='';render()}}
        });
      };
@@ -545,17 +571,26 @@ function torrentAc(x,target){
    }
  }
  async function scan(){
-   active=null;run?.abort();
+   active=null;accountCheck=null;diagnosis.hidden=true;run?.abort();
+   ready=new Map();
+   for(const [id,item] of items)if(item.reused)items.delete(id);
    const current=run=new AbortController();
    rows=[];limit=30;busy=true;render();
    try{
      const {urls,report}=sources();
-     const inventory=cloud().then(data=>{
+     inventory=cloud(true).then(data=>{
        if(current.signal.aborted)return;
-       ready=new Map(data.filter(r=>r.status==='downloaded').map(r=>[r.hash,r]));
-       render();
-     }).catch(()=>{});
-     if(!urls.length){config.hidden=false;return}
+       for(const row of data){
+         if(row.status==='downloaded'&&!ready.has(row.hash))ready.set(row.hash,row);
+       }
+       for(const [id,item] of items)if(!item.id&&ready.has(item.hash)&&item!==active)items.delete(id);
+       if(!list.querySelector('.retryBox'))render();
+     }).catch(e=>{
+       if(current.signal.aborted)return;
+       diagnosis.hidden=false;
+       diagnosis.textContent='Real-Debrid kitaplığı kontrol edilemedi. '+e.message;
+     });
+     if(!urls.length)config.hidden=false;
      if(!imdb){
        const data=await T(`/${x.t}/${x.id}/external_ids`);
        if(current.signal.aborted)return;
@@ -570,6 +605,7 @@ function torrentAc(x,target){
        if(current.signal.aborted)return;
      }
      const suffix=tv?':'+season.value+':'+episode.value:'';
+     if(!urls.length){await inventory;return}
      await Promise.all([inventory,Tarama.tara(urls,`stream/${tv?'series':'movie'}/${imdb}${suffix}.json`,current.signal,(result,n,failed,stats)=>{
        if(current.signal.aborted)return;
        report(stats);rows=result;render();
@@ -578,6 +614,12 @@ function torrentAc(x,target){
    finally{if(!current.signal.aborted&&!list.querySelector(".retryBox")){busy=false;render()}}
  }
 
+ // A different app can have changed the library while Sine was in the background.
+ const onReturn=()=>{
+   if(document.visibilityState==='visible'&&!M&&!active&&!busy&&o===$('#ds').lastElementChild)scan();
+ };
+ document.addEventListener('visibilitychange',onReturn);
+ life.signal.addEventListener('abort',()=>document.removeEventListener('visibilitychange',onReturn),{once:true});
  scan();
 }
 

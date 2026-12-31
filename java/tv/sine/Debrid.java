@@ -68,7 +68,7 @@ final class Debrid {
         // Pick a reachable host with a read-only call before the first write.
         if(form!=null&&!routeChecked){
             JSONObject user=api(token,"user",null);
-            if(user.has("error"))return user;
+            if(user.has("error"))return user.put("stage","check");
         }
         try{
             JSONObject result=route.execute(form == null, host -> request(host,token,path,form));
@@ -93,6 +93,7 @@ final class Debrid {
                 try (OutputStream out = c.getOutputStream()) { out.write(form.getBytes("UTF-8")); }
             }
             int code = c.getResponseCode();
+            if(code==451)return restricted(c,path);
             if (code == 204) return new JSONObject();
             if (code < 200 || code >= 300) return error("Real-Debrid HTTP " + code +
                     (code == 401 ? " · API anahtarı kabul edilmedi." :
@@ -113,13 +114,34 @@ final class Debrid {
                         if(!id.matches("[a-zA-Z0-9]+")||!hash.matches("[a-fA-F0-9]{40}"))continue;
                         items.put(new JSONObject().put("id",id).put("hash",hash.toLowerCase(java.util.Locale.ROOT))
                             .put("filename",row.optString("filename","Video")).put("status",row.optString("status"))
-                            .put("progress",row.optInt("progress")));
+                            .put("bytes",row.optLong("bytes")).put("progress",row.optInt("progress")));
                     }
                     return new JSONObject().put("items",items);
                 }
                 return new JSONObject(buf.toString("UTF-8"));
             }
         } finally { c.disconnect(); }
+    }
+
+    // Keep only recognized fields. Error bodies can contain private URLs or HTML.
+    private JSONObject restricted(HttpURLConnection c,String path) throws Exception {
+        JSONObject result=error("HTTP 451 · Yasal nedenlerle erişilemiyor.").put("status",451);
+        if("user".equals(path))result.put("stage","check");
+        try(InputStream stream=c.getErrorStream()){
+            if(stream==null)return result;
+            ByteArrayOutputStream buffer=new ByteArrayOutputStream();
+            byte[] chunk=new byte[1024];
+            for(int n;(n=stream.read(chunk))!=-1;){
+                if(buffer.size()+n>8192)return result;
+                buffer.write(chunk,0,n);
+            }
+            JSONObject body=new JSONObject(buffer.toString("UTF-8"));
+            int number=body.optInt("error_code",-1);
+            if(number>=0&&number<10000)result.put("serviceCode",number);
+            if("infringing_file".equals(body.optString("error")))
+                result.put("reason","infringing_file").put("error","Real-Debrid dosyayı telif nedeniyle reddetti (451).");
+        }catch(IOException|org.json.JSONException ignored){}
+        return result;
     }
 
     private JSONObject error(String text) {

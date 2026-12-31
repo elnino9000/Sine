@@ -62,4 +62,4 @@ jobs:
           [ -f basarili ] || { echo "Deneme tamamlanmadı, yayımlanmadı"; exit 1; }
           signer=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
           "$signer" verify --print-certs Sine.apk | grep -F "certificate SHA-256 digest: 6cf4fc3fc9783841110eb0cdec5be36c1c49319ddf76ecb1229c74a2d5b4320e"
-          gh release create "v$SINE_VERSION" Sine.apk --title "Sine $SINE_VERSION" --notes "Android 11+ ARM ve ARM64. Sine.apk dosyasını mevcut uygulamanın üzerine kurabilirsiniz. Real-Debrid kitaplığı, kaynak önerileri, oynatma ve sarma düzeltmeleri, bölüm geçmişi, Google TV kumanda desteği ve isteğe bağlı sesle altyazı eşleştirme eklendi. Android ses eşleştirme için mikrofon izni ister. Sine yalnızca kendi oynatma oturumunu analiz eder." --latest
+          gh release create "v$SINE_VERSION" Sine.apk --title "Sine $SINE_VERSION" --notes "Android 11+ ARM ve ARM64. Sine.apk dosyasını mevcut uygulamanın üzerine kurabilirsiniz. Hazır Real-Debrid dosyaları kaynak seçiminde öncelikli. Hesap ve dosya hataları ayrıldı. Uygulamaya geri dönünce kaynaklar yenileniyor. HTTP 451 ile kısıtlanan dosyalarda erişim kısıtlaması devam eder." --latest

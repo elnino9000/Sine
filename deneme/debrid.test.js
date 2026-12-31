@@ -77,3 +77,47 @@ test('Hazır paketi yeniden eklemeden doğru dosyayı aç',async()=>{
  assert.deepEqual(ops,['info','open']);
  assert.equal(result,'https://example.org/b');
 });
+test('451 hesap kontrolünü ekleme gibi göstermez, tanımsız engeli telif saymaz',()=>{
+ const preflight=rd.describe({status:451,stage:'check',message:'HTTP 451'},'add');
+ assert.equal(preflight.stage,'check');
+ assert.match(preflight.message,/Hesap kontrolü/);
+ assert.doesNotMatch(preflight.message,/telif|Kaynak ekleme/);
+ const file=rd.describe({status:451,reason:'infringing_file',serviceCode:35},'add');
+ assert.match(file.message,/Kaynak ekleme.*telif.*451.*RD 35/);
+ assert.equal(rd.describe(Error('Real-Debrid HTTP 401'),'open').blocked,false);
+});
+test('Başka uygulamanın hazırladığı aynı paket yeniden eklenmez',async()=>{
+ const hash='f'.repeat(40),item={hash,episode:[1,1]};
+ const row={id:'ready',hash,status:'downloaded'};
+ rd.useReady(item,{...row,status:'downloading'});
+ rd.useReady(item,{...row,hash:'1'.repeat(40)});
+ assert.equal(item.id,undefined);
+ rd.useReady(item,row);
+ const ops=[];
+ const url=await rd.resolve(item,{...opts,request:async(op,arg)=>{
+   ops.push(op);
+   if(op==='info'){
+     assert.equal(arg,'ready');
+     return {status:'downloaded',files,links:['a','b','c']};
+   }
+   assert.equal(arg,'b');
+   return {download:'https://example.org/episode'};
+ }});
+ assert.deepEqual(ops,['info','open']);
+ assert.equal(url,'https://example.org/episode');
+});
+test('Dışarıdan eklenmiş hazır dosya yıl veya bölümle eşleşir, aynı paket tekrar listelenmez',()=>{
+ const names=['Example.2024.1080p.mkv','Example.2023.mkv','Example.S01E10.mkv','Example.S01E01.mkv'];
+ const ready=new Map(names.map((filename,i)=>[i,{filename,hash:i,status:'downloaded'}]));
+ const x={n:'Örnek',originalTitle:'Example',y:'2024'};
+ assert.deepEqual(rd.accountRows(ready,[],x,null).map(r=>r.hash),[0]);
+ assert.deepEqual(rd.accountRows(ready,[],x,[1,1]).map(r=>r.hash),[3]);
+ assert.deepEqual(rd.accountRows(ready,[{hash:3}],x,[1,1]),[]);
+});
+test('Hazır pakette farklı bölüm varsa açma ve ekleme yapma',async()=>{
+ const calls=[];
+ await assert.rejects(rd.resolve({id:'x',reused:true,episode:[1,1]},{...opts,request:async op=>{
+   calls.push(op);return {status:'downloaded',files:[files[0]],links:['a']};
+ }}),/seçili bölüm hazır değil/);
+ assert.deepEqual(calls,['info']);
+});

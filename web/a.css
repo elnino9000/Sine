@@ -180,3 +180,5 @@ button:focus-visible,[tabindex]:focus-visible{outline:none}
 .tv .release{scroll-margin-block:100px}
 .tv .r{scroll-padding:16px}
 .tv #sh>div{max-height:85vh;overflow:auto}
+.rdDiagnosis:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;line-height:1.45;padding:12px 6px}
+.rdDiagnosis button{flex-shrink:0}
