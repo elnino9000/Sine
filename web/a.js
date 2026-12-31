@@ -127,20 +127,23 @@ function kaynakta(q){if(!ekl.length)return sheet(`<h2>Kurulu eklenti yok</h2><p 
 function rdAccount(){
  const o=acS(`<div class="st2"><button data-ge aria-label="Geri">${I('geri')}</button><h2>Real-Debrid</h2></div>
  <div class="trm"><p role="status"></p><p>Hesabına tarayıcıda giriş yap. Kişisel API anahtarını kopyala ve Android penceresine yapıştır. Anahtarını kimseyle paylaşma.</p>
- <button class="B">API anahtarımı aç ↗</button><button class="B">Hesabı bağla</button><button class="B">Bu cihazdan kaldır</button></div>`);
- const [open,login,logout]=$$('.B',o), status=$('[role=status]',o);
- const refresh=()=>{logout.hidden=!window.RD?.connected();login.textContent=logout.hidden?'Hesabı bağla':'Anahtarı değiştir'};
+ <button class="B">API anahtarımı aç ↗</button><button class="B">Hesabı bağla</button><button class="B">Bağlantıyı kontrol et</button><button class="B">Bu cihazdan kaldır</button></div>`);
+ const [open,login,check,logout]=$$('.B',o), status=$('[role=status]',o);
+ const refresh=()=>{check.hidden=logout.hidden=!window.RD?.connected();login.textContent=logout.hidden?'Hesabı bağla':'Anahtarı değiştir'};
  refresh();
- status.textContent=logout.hidden?'Hesap bağlı değil.':'Bu cihazda anahtar kayıtlı.';
+ status.textContent=logout.hidden?'Hesap bağlı değil.':window.RD?.temporary?.()?'Hesap yalnızca bu oturumda bağlı.':'Bu cihazda anahtar kayıtlı.';
  open.onclick=()=>A?.ac('https://real-debrid.com/apitoken');
  async function action(op){
-   login.disabled=logout.disabled=true;
+   login.disabled=check.disabled=logout.disabled=true;
+   status.textContent=op==='logout'?'Kayıt siliniyor…':'Real-Debrid hesabı doğrulanıyor…';
    try{
      const user=await Debrid.call(op);
-     status.textContent=op==='logout'?'Anahtar cihazdan kaldırıldı.':user.type==='premium'?'Premium hesap bağlandı.':'Hesap bağlandı. Premium üyeliğini kontrol et.';
+     status.textContent=op==='logout'?'Anahtar cihazdan kaldırıldı.':(user.type==='premium'?'Premium hesap bağlı.':'Hesap bağlı. Premium üyeliğini kontrol et.')+
+       (user.temporary?' Android şifreli kaydı tamamlayamadı. Bu oturumda izleyebilirsin. Uygulamayı yeniden açınca tekrar bağlan.':'');
    }catch(e){status.textContent=e.message}
-   finally{refresh();login.disabled=logout.disabled=false}
+   finally{refresh();login.disabled=check.disabled=logout.disabled=false}
  }
+ check.onclick=()=>action('check');
  login.onclick=()=>action('login');
  logout.onclick=()=>action('logout');
 }

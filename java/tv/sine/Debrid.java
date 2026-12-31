@@ -19,6 +19,7 @@ import org.json.JSONObject;
 /** Auth stays in Android. Never accept an arbitrary request URL from the WebView. */
 final class Debrid {
     private static final String KEY = "sine.real-debrid";
+    private volatile String sessionToken;
     private final Activity activity;
     private final SharedPreferences prefs;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -31,7 +32,7 @@ final class Debrid {
         prefs = activity.getSharedPreferences(KEY, 0);
     }
 
-    void close() { worker.shutdownNow(); }
+    void close() { worker.shutdownNow(); sessionToken = null; }
 
     private SecretKey key() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
@@ -64,7 +65,9 @@ final class Debrid {
         try {
             c.setInstanceFollowRedirects(false);
             c.setUseCaches(false);
-            c.setConnectTimeout(8000);
+            c.setConnectTimeout(15000);
+            c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty("User-Agent", "Sine/1.0 (Android)");
             c.setReadTimeout(15000);
             c.setRequestProperty("Authorization","Bearer " + token);
             if (form != null) {
@@ -75,7 +78,9 @@ final class Debrid {
             int code = c.getResponseCode();
             if (code == 204) return new JSONObject();
             if (code < 200 || code >= 300) return error("Real-Debrid HTTP " + code +
-                    (code == 401 ? " · Anahtarını yenile." : code == 429 ? " · Biraz sonra tekrar dene." : ""));
+                    (code == 401 ? " · API anahtarı kabul edilmedi." :
+                     code == 403 ? " · Erişim reddedildi. Hesabını ve ağını kontrol et." :
+                     code == 429 ? " · Biraz sonra tekrar dene." : ""));
             try (InputStream in = c.getInputStream()) {
                 ByteArrayOutputStream buf = new ByteArrayOutputStream();
                 byte[] chunk = new byte[8192];
@@ -99,7 +104,42 @@ final class Debrid {
         receiver.send("window.rdReply("+id+",'"+data+"')");
     }
 
-    @JavascriptInterface public boolean connected() { return prefs.contains("data"); }
+    @JavascriptInterface public boolean connected() { return sessionToken != null || prefs.contains("data"); }
+
+    @JavascriptInterface public boolean temporary() { return sessionToken != null; }
+
+    private JSONObject failure(Exception e) {
+        if (e instanceof UnknownHostException)
+            return error("DNS · api.real-debrid.com bulunamadı. Wi-Fi yerine mobil veriyle veya tersini deneyerek tekrar bağlan.");
+        if (e instanceof javax.net.ssl.SSLException)
+            return error("TLS · Güvenli bağlantı kurulamadı. Telefonun tarih ve saatini kontrol et.");
+        if (e instanceof SocketTimeoutException)
+            return error("Zaman aşımı · Real-Debrid yanıt vermedi. Tekrar dene.");
+        if (e instanceof org.json.JSONException)
+            return error("Real-Debrid beklenen hesap veya veri biçimini döndürmedi. Farklı bir ağda tekrar dene.");
+        if (e instanceof IOException)
+            return error("Ağ bağlantısı kesildi. Başka bir ağda tekrar dene. (" + e.getClass().getSimpleName() + ")");
+        return error("İşlem tamamlanamadı. (" + e.getClass().getSimpleName() + ")");
+    }
+
+    private JSONObject account(String token, boolean store) throws Exception {
+        JSONObject user = api(token,"user",null);
+        if (user.has("error")) return user;
+        String type = user.getString("type");
+        if (type.isEmpty()) return error("Real-Debrid üyelik türü alınamadı.");
+        if (store) {
+            try {
+                save(token);
+                if (!token.equals(read())) throw new IOException();
+                sessionToken = null;
+            } catch (Exception storageError) {
+                // The account is verified. Never write an unencrypted fallback.
+                prefs.edit().clear().apply();
+                sessionToken = token;
+            }
+        }
+        return new JSONObject().put("type",type).put("temporary",temporary());
+    }
 
     @JavascriptInterface public void login(int id) {
         activity.runOnUiThread(() -> {
@@ -114,19 +154,17 @@ final class Debrid {
                 .setOnCancelListener(d -> reply(id,error("İptal edildi.")))
                 .setNegativeButton("Vazgeç",(d,w) -> reply(id,error("İptal edildi.")))
                 .setPositiveButton("Bağlan",(d,w) -> {
-                    String token = input.getText().toString().trim();
+                    String token = input.getText().toString().trim()
+                            .replaceFirst("(?i)^Bearer\\s+", "")
+                            .replaceAll("[\\s\\u00a0\\u200b\\ufeff]", "");
                     input.setText("");
                     worker.execute(() -> {
                         try {
                             if (!token.matches("[a-zA-Z0-9._~-]{10,512}")) {
                                 reply(id,error("Anahtarı kontrol et.")); return;
                             }
-                            JSONObject user = api(token,"user",null);
-                            if (user.has("error")) { reply(id,user); return; }
-                            String type = user.getString("type");
-                            save(token);
-                            reply(id,new JSONObject().put("type",type));
-                        } catch (Exception e) { reply(id,error("Hesap doğrulanamadı veya anahtar kaydedilemedi.")); }
+                            reply(id,account(token,true));
+                        } catch (Exception e) { reply(id,failure(e)); }
                     });
                 }).create();
             dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
@@ -138,11 +176,19 @@ final class Debrid {
         worker.execute(() -> {
             try {
                 if ("logout".equals(op)) {
-                    if (!prefs.edit().clear().commit()) throw new IOException();
+                    sessionToken = null;
+                    if (!prefs.edit().clear().commit()) {
+                        reply(id,error("Kayıt cihazdan silinemedi.")); return;
+                    }
                     reply(id,new JSONObject()); return;
                 }
                 if (!connected()) { reply(id,error("Önce Real-Debrid hesabını bağla.")); return; }
-                String token = read();
+                String token = sessionToken;
+                if (token == null) {
+                    try { token = read(); }
+                    catch (Exception e) { reply(id,error("Kayıtlı anahtar okunamadı. Anahtarı değiştir ile tekrar bağlan.")); return; }
+                }
+                if ("check".equals(op)) { reply(id,account(token,false)); return; }
                 JSONObject data;
                 if ("add".equals(op) && arg.matches("[a-f0-9]{40}"))
                     data = api(token,"torrents/addMagnet","magnet="+URLEncoder.encode("magnet:?xt=urn:btih:"+arg,"UTF-8"));
@@ -154,7 +200,7 @@ final class Debrid {
                     data = api(token,"unrestrict/link","link="+URLEncoder.encode(arg,"UTF-8"));
                 else data = error("Geçersiz Real-Debrid isteği.");
                 reply(id,data);
-            } catch (Exception e) { reply(id,error("Real-Debrid’e ulaşılamadı. Bağlantını ve hesabını kontrol et.")); }
+            } catch (Exception e) { reply(id,failure(e)); }
         });
     }
 }
