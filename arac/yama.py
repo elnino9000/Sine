@@ -55,6 +55,15 @@ for k in os.listdir(K + '/res'):
     if k.startswith('mipmap-anydpi') and os.path.exists('%s/res/%s/ic_launcher.xml' % (K, k)):
         yaz('%s/res/%s/ic_launcher.xml' % (K, k), '<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@android:color/black"/><foreground android:drawable="@mipmap/sine_on"/></adaptive-icon>\n')
 
+acilis = 0
+for kok, _, dosyalar in os.walk(K + '/res'):
+    for d in dosyalar:
+        if d.startswith('applaunch_screen.'):
+            os.remove(os.path.join(kok, d))
+            shutil.copy(KOK + '/arac/simge/acilis.png', os.path.join(kok, 'applaunch_screen.png'))
+            acilis += 1
+assert acilis, 'açılış görseli'
+
 # Video yeri dik ekranın değil, Kodi'nin yatay çiziminin ölçüsüyle hesaplansın.
 bulundu = 0
 for k in sorted(os.listdir(K)):
@@ -65,6 +74,24 @@ for k in sorted(os.listdir(K)):
         bulundu += m
         yaz(q, t)
 assert bulundu == 1, 'getDisplayRect'
+
+# Kodi bazı sınıfları uygulamanın kimliğiyle arar; aynı adla, asıl sınıfa bağlanan köprüler.
+kopru = 0
+for k in sorted(os.listdir(K)):
+    kok = '%s/%s/org/xbmc/kodi' % (K, k)
+    if not k.startswith('smali') or not os.path.isdir(kok):
+        continue
+    for alt in ('', 'interfaces/'):
+        for d in sorted(os.listdir(kok + '/' + alt)) if os.path.isdir(kok + '/' + alt) else ():
+            if re.match(r'XBMC\w+\.smali$', d):
+                t, ad = oku('%s/%s%s' % (kok, alt, d)), alt + d[:-6]
+                if re.search(r'\.method public constructor <init>\(\)V', t) and not re.search(r'^\.class.* final ', t, re.M) and ' abstract ' not in t.split('\n')[0]:
+                    yeni = 'L%s/%s;' % (YENI.replace('.', '/'), ad)
+                    yaz('%s/smali/%s/%s.smali' % (K, YENI.replace('.', '/'), ad),
+                        '.class public %s\n.super Lorg/xbmc/kodi/%s;\n\n.method public constructor <init>()V\n    .locals 0\n    invoke-direct {p0}, Lorg/xbmc/kodi/%s;-><init>()V\n    return-void\n.end method\n' % (yeni, ad, ad))
+                    kopru += 1
+assert kopru > 3, 'köprüler'
+print('köprü', kopru)
 
 A = K + '/assets'
 shutil.rmtree(A + '/sine', ignore_errors=True)
