@@ -24,3 +24,23 @@ test('altyazı yerine gelen HTML reddedilir',async()=>{
  global.fetch=async()=>new Response('<html>error</html>');
  await assert.rejects(L.download({url:'https://subs5.strem.io/example'},new AbortController().signal));
 });
+test('Repliğin gerçek başlangıç zamanı ve metni',()=>{
+ assert.deepEqual(L.cues('1\r\n00:01:20,500 --> 00:01:24,400\r\n<i>İşte</i>\r\nburadayım.\r\n\r\n2\n01:00:01.000 --> 01:00:02.000\nBitti.'),[{time:80.5,text:'İşte buradayım.'},{time:3601,text:'Bitti.'}]);
+});
+test('Dosya eşleşmesi yoksa standart aramaya dön',async()=>{
+ const urls=[];
+ global.fetch=async u=>{urls.push(u);return new Response('{"subtitles":[]}')};
+ await L.list({imdb:'tt1234',video:{hash:'abcd0123abcd0123',size:400000}},new AbortController().signal);
+ assert.match(urls[0],/videoHash=abcd0123abcd0123&videoSize=400000/);
+ assert.match(urls[1],/tt1234.json$/);
+});
+test('Üç bölümde tutarlı zaman farkı otomatik düzeltilir',()=>{
+ const tr=Array.from({length:300},(_,i)=>({time:i*4+Math.sin(i*i)*1.8}));
+ const ref=tr.map(c=>({time:c.time+8.4}));
+ assert.equal(L.offset(tr,ref),8.4);
+ assert.equal(L.offset(ref,tr),-8.4);
+ assert.equal(L.offset(tr,tr),0);
+ ref.slice(210).forEach(c=>c.time+=12);
+ assert.equal(L.offset(tr,ref),0);
+ assert.equal(L.offset(tr,[]),0);
+});

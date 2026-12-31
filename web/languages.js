@@ -46,24 +46,51 @@ const Languages=(()=>{
    if(x.t!=='tv')return 'movie/'+x.imdb;
    return x.S>0&&x.B>0?'series/'+x.imdb+':'+x.S+':'+x.B:'';
  }
- async function list(x,signal){
+ async function list(x,signal,reference){
    const path=mediaPath(x);
    if(!path)return [];
-   const response=JSON.parse(await fetchSafe('https://opensubtitles-v3.strem.io/subtitles/'+path+'.json',signal));
-   return (response.subtitles||[]).filter(s=>code(s.lang)==='tr'&&
-     /^https:\/\/subs\d*\.strem\.io\//.test(s.url)&&
-     (x.t!=='tv'||Number(s.season)===x.S&&Number(s.episode)===x.B));
+   const endpoint='https://opensubtitles-v3.strem.io/subtitles/'+path;
+   let response;
+   if(/^[0-9a-f]{16}$/i.test(x.video?.hash)&&Number.isSafeInteger(x.video.size)){
+     const extra='/videoHash='+x.video.hash+'&videoSize='+x.video.size;
+     try{response=JSON.parse(await fetchSafe(endpoint+extra+'.json',signal,2500))}catch{}
+   }
+   const usable=s=>/^https:\/\/subs\d*\.strem\.io\//.test(s.url)&&
+     (x.t!=='tv'||Number(s.season)===x.S&&Number(s.episode)===x.B);
+   const turkish=r=>(r?.subtitles||[]).filter(s=>usable(s)&&code(s.lang)==='tr');
+   const matched=response;
+   if(!turkish(response).length)response=JSON.parse(await fetchSafe(endpoint+'.json',signal));
+   const rows=turkish(response);
+   if(reference&&!rows.some(synced)){
+     const track=matched?.subtitles?.find(s=>usable(s)&&code(s.lang)==='en'&&synced(s));
+     if(track)reference(track);
+   }
+   return rows;
  }
  const clean=s=>String(s||'').toLowerCase().replace(/\.(mkv|mp4|avi|srt|ass|vtt)$/,'').replace(/[^a-z0-9]+/g,' ').trim();
  function format(s){
    return /blu.?ray|b[dr]rip/i.test(s)?'bd':/web.?dl|web.?rip|\bweb\b/i.test(s)?'web':/dvd/i.test(s)?'dvd':/hdtv/i.test(s)?'tv':'';
  }
  const synced=s=>s.synced===true||s.moviehash_match===true||['h','moviehash'].includes(s.m);
- function sync(text,sub,fps){
+ function cues(text){
+   const lines=[];
+   for(const block of text.trim().split(/\r?\n[ \t]*\r?\n/)){
+     const match=block.match(/^(\d{1,2}):(\d\d):(\d\d)[,.](\d{3})\s*-->[^\n]*\n([\s\S]+)/m);
+     if(!match)continue;
+     const [,h,m,s,ms,body]=match;
+     lines.push({time:h*3600+m*60+Number(s)+ms/1000,text:body.replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim()});
+   }
+   return lines;
+ }
+ function sync(text,sub,fps,duration){
    const source=sub.fpsMilli/1000;
    // Correct PAL speed-up only for known film frame rates.
    const film=n=>Math.abs(n-24)<.05;
    if(synced(sub)||!(source===25&&film(fps)||fps===25&&film(source)))return text;
+   if(duration>300){
+     const rows=cues(text),last=rows[rows.length-1]?.time;
+     if(last*source/fps>duration+10&&last<=duration)return text;
+   }
    const stamp=(_,h,m,s,sep,ms)=>{
      const t=Math.round((((+h*60 + +m)*60 + +s)*1000 + +ms)*source/fps);
      const two=n=>String(Math.floor(n)).padStart(2,'0');
@@ -71,6 +98,32 @@ const Languages=(()=>{
    };
    return text.replace(/^\d{1,2}:\d\d:\d\d[,.]\d{3}[ \t]*-->[ \t]*\d{1,2}:\d\d:\d\d[,.]\d{3}/gm,line=>
      line.replace(/(\d{1,2}):(\d\d):(\d\d)([,.])(\d{3})/g,stamp));
+ }
+ // Compare only cue starts. Require the same unambiguous offset across the video.
+ function offset(rows,reference){
+   if(rows.length<60||reference.length<60)return 0;
+   const starts=reference.map(c=>c.time).sort((a,b)=>a-b);
+   const peaks=[];
+   for(let section=0;section<3;section++){
+     const part=rows.slice(Math.floor(section*rows.length/3),Math.floor((section+1)*rows.length/3));
+     const bins=new Int32Array(1801);
+     let left=0,count=0;
+     for(let i=0;i<part.length;i+=Math.ceil(part.length/160)){
+       const t=part[i].time;
+       count++;
+       while(left<starts.length&&starts[left]<t-90)left++;
+       for(let j=left;j<starts.length&&j<left+180&&starts[j]<=t+90;j++)
+         bins[Math.round((starts[j]-t)*10)+900]++;
+     }
+     let peak=0,best=0,second=0;
+     const votes=i=>bins[i-1]+bins[i]+bins[i+1];
+     for(let i=1;i<1800;i++)if(votes(i)>best){best=votes(i);peak=i}
+     for(let i=1;i<1800;i++)if(Math.abs(i-peak)>6)second=Math.max(second,votes(i));
+     if(best<count*.38||best<second*1.6||best<10)return 0;
+     peaks.push(peak-900+(bins[peak+1]-bins[peak-1])/best);
+   }
+   peaks.sort((a,b)=>a-b);
+   return peaks[2]-peaks[0]<=3&&Math.abs(peaks[1])>=3?Math.round(peaks[1])/10:0;
  }
  function ranked(candidates,release,fps){
    const ref=clean(release),tokens=new Set(ref.split(' ').filter(t=>t.length>2));
@@ -92,6 +145,6 @@ const Languages=(()=>{
    if(!/\d{1,2}:\d{2}:\d{2}[,.]\d{3}\s*-->/.test(text)||/<html/i.test(text))throw Error();
    return text.replace(/^\uFEFF/,'');
  }
- return {language,audio,original,mediaPath,list,ranked,sync,download};
+ return {language,audio,original,mediaPath,list,ranked,sync,synced,cues,offset,download};
 })();
 if(typeof module!=='undefined')module.exports=Languages;

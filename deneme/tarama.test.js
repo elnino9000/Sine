@@ -53,3 +53,18 @@ test('paket boyutu yerine seçilen dosya',async()=>{
  global.fetch=async()=>({ok:true,json:async()=>({streams:[{infoHash:'d'.repeat(40),title:'Pack 190GB · 1080p 👤 1 💾 2.52 GB'}]})});
  await tara(['https://test.example/manifest.json'],'stream/movie/tt123.json',new AbortController().signal,rows=>assert.equal(rows[0].bytes,2.52*1024**3));
 });
+test('Tümü eski sağlayıcı ve paylaşan sırasını kullanır, çözünürlük boyut sırasını korur',()=>{
+ const {visible}=require('../web/tarama');
+ const rows=[[2160,30,4,1],[1080,25,0,2],[1080,13,100,2],[720,1,80,1]]
+   .map(([quality,bytes,seeds,size])=>({quality,bytes,seeds,hosts:{size}}));
+ assert.deepEqual(visible(rows,0).map(r=>r.seeds),[100,0,80,4]);
+ assert.deepEqual(visible(rows,1080).map(r=>r.bytes),[25,13]);
+ assert.equal(rows[0].quality,2160);
+});
+test('Telefon önerisi uyumlu dosyayı seçer, başarısız ve düşük kaliteli sonuçları geriye alır',()=>{
+ const {recommend}=require('../web/tarama');
+ const film={quality:1080,seeds:12,hosts:new Set(['one']),tags:['AVC']};
+ const cam={...film,tags:['CAM'],seeds:750};
+ assert.equal(recommend([cam,film,{...film,failed:true,seeds:1000}],false),film);
+ assert.equal(recommend([],true),null);
+});

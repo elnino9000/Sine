@@ -46,3 +46,34 @@ test('EZTV filters seasons and paginates',async()=>{
  await scanner.tara(['EZTV'],'stream/series/tt0123:1:1.json',new AbortController().signal,r=>result=r);
  assert.equal(result[0].filename,'correct.mkv');
 });
+test('Real-Debrid CDN bağlantısını yalnızca HTTPS ile aç',async()=>{
+ const open=download=>rd.resolve({link:'a'},{...opts,request:async()=>({download})});
+ assert.equal(await open('http://cdn.real-debrid.com/d/a'),'https://cdn.real-debrid.com/d/a');
+ await assert.rejects(open('http://cdn.real-debrid.com.example.org/d/a'));
+});
+test('451 durumunda aynı dosya otomatik denenmez ve hata kaybolmaz',async()=>{
+ for(const blocked of ['add','info','select','open']){
+  const calls=[];
+  const request=async op=>{
+   calls.push(op);
+   if(op===blocked)throw Error('Real-Debrid HTTP 451');
+   if(op==='add')return {id:'x'};
+   if(op==='info')return blocked==='select'?{status:'waiting_files_selection',files}:
+    {status:'downloaded',files,links:['a','b','c']};
+   throw Error('beklenmeyen istek');
+  };
+  await assert.rejects(rd.resolve({hash:'a'.repeat(40),episode:[1,1]},{...opts,request}),/HTTP 451/);
+  assert.equal(calls.filter(v=>v===blocked).length,1);
+  assert.equal(calls[calls.length-1],blocked);
+ }
+});
+test('Hazır paketi yeniden eklemeden doğru dosyayı aç',async()=>{
+ const ops=[];
+ const result=await rd.resolve({id:'existing',filename:'B.mp4'}, {...opts,request:async(op,arg)=>{
+   ops.push(op);
+   if(op==='info')return {status:'downloaded',files:[{id:1,path:'/A.mp4',selected:1},{id:2,path:'/B.mp4',selected:true}],links:['a','b']};
+   assert.equal(arg,'b');return {download:'https://example.org/b'};
+ }});
+ assert.deepEqual(ops,['info','open']);
+ assert.equal(result,'https://example.org/b');
+});

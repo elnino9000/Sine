@@ -28,11 +28,14 @@ const Tarama = (() => {
       /atmos/i.test(raw)?'Atmos':'',
       /🇹🇷|\b(?:turkish|türkçe|tur)\b/i.test(raw)?'TR':''
     ].filter(Boolean);
-    return {quality,bytes,seeds,tags};
+    const hints=s.behaviorHints;
+    const video=/^[0-9a-f]{16}$/i.test(hints?.videoHash)&&Number.isSafeInteger(hints.videoSize)&&hints.videoSize>0?
+      {hash:hints.videoHash,size:hints.videoSize}:null;
+    return {quality,bytes,seeds,tags,...(video?{video}:{})};
   }
   function combine(a,b){
     return {...a,bytes:a.bytes||b.bytes,quality:a.quality||b.quality,
-      filename:a.filename||b.filename,seeds:Math.max(a.seeds,b.seeds),
+      video:a.video||b.video,filename:a.filename||b.filename,seeds:Math.max(a.seeds,b.seeds),
       tags:a.tags.length>=b.tags.length?a.tags:b.tags,hosts:new Set([...a.hosts,...b.hosts])};
   }
   function episodes(videos){
@@ -73,7 +76,8 @@ const Tarama = (() => {
       const id=hash+':'+file;
       ids.add(id);
       const row={hash,file,title,filename:s.behaviorHints?.filename,...meta,hosts:new Set([host])};
-      map.set(id,map.has(id)?combine(map.get(id),row):row);
+      const first=map.get(id);
+      map.set(id,first?{...combine(first,row),seeds:first.seeds}:row);
     }
     return ids.size|| (setup?'kurulum gerekli':streams.length?'uyumsuz':'0');
   }
@@ -154,6 +158,28 @@ const Tarama = (() => {
     }
     await Promise.all(Array.from({length:4},worker));
   }
-  return {adres,tara,episodes};
+  function visible(rows,quality){
+    if(quality)return rows.filter(row=>row.quality===quality);
+    // Restore the 1.0.13 default. Resolution tabs retain the scanner's size order.
+    return rows.slice().sort((a,b)=>b.hosts.size-a.hosts.size||b.seeds-a.seeds||
+      b.quality-a.quality||a.title.localeCompare(b.title));
+  }
+  function recommend(rows,tv){
+    // A recommendation is not a cache or availability claim.
+    let best=null,high=-Infinity;
+    for(const r of rows){
+      if(r.failed)continue;
+      const tags=r.tags||[];
+      let score=Math.log2(1+Math.max(0,r.seeds||0))*3+Math.min(3,r.hosts.size)*5;
+      score+=r.quality===1080?22:r.quality===2160?(tv?28:9):r.quality===720?14:0;
+      if(tags.includes('CAM')||tags.includes('TS'))score-=100;
+      if(tags.includes('AVC'))score+=5;
+      if(r.direct)score+=12;
+      if(!tv&&r.bytes>16*1073741824)score-=12;
+      if(score>high){high=score;best=r}
+    }
+    return best;
+  }
+  return {adres,tara,episodes,visible,recommend};
 })();
 if(typeof module!=='undefined') module.exports=Tarama;

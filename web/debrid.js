@@ -35,6 +35,8 @@ const Debrid = (()=>{
     if(item.link){
       const result=await request('open',item.link);
       check();
+      if(/^http:\/\/([a-z0-9-]+\.)+real-debrid\.com\//i.test(result.download))
+        result.download='https:'+result.download.slice(5);
       if(!/^https:\/\/[^\s|]+$/i.test(result.download))throw Error('Güvenli oynatma bağlantısı alınamadı.');
       return result.download;
     }
@@ -62,12 +64,13 @@ const Debrid = (()=>{
         await request('select',item.id,f.id);
         selected=true;
       }else if(state.status==='downloaded'){
-        const files=state.files.filter(f=>f.selected===1);
+        const files=(state.files||[]).filter(f=>Number(f.selected)===1);
         if(files.length!==state.links?.length)throw Error('Paket bağlantıları dosyalarla eşleşmedi.');
         const matches=candidates(files,item.episode);
         const options=matches.length?matches:candidates(files);
         if(!options.length)throw Error('Video dosyası bulunamadı.');
-        const f=options.find(f=>f.id===item.fileId)||
+        const exact=matches.filter(f=>item.filename&&f.path.split('/').pop()===item.filename);
+        const f=options.find(f=>f.id===item.fileId)||(exact.length===1&&exact[0])||
           (matches.length===1?matches[0]:await choose(options));
         check();
         item.filename=f.path.split("/").pop();

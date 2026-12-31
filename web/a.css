@@ -160,3 +160,23 @@ button:focus-visible,[tabindex]:focus-visible{outline:none}
 .quick button,.genres button{background:#231f30;color:#ddc4ff;border-radius:14px;padding:12px;white-space:nowrap;flex-shrink:0}
 .quick button{flex:1;font-size:13px}
 #to{white-space:normal;text-align:center}
+#jumpForm{margin:12px 20px}
+#jumpForm input{display:block;width:100%;padding:14px;border-radius:12px;background:#292633;color:white;font-size:18px;border:1px solid #565160;margin:10px 0}
+.pc #p1 svg,.pc #p2 svg{width:48px;height:48px}
+.release .rdNote{display:block;white-space:normal;color:#ffbcad;font-size:13px;margin-top:6px;line-height:1.4}
+.release[aria-busy=true]{border-color:#cdb2ff}
+.release[aria-busy=true] .rdNote{color:#decbff}
+.release[aria-busy=true]>svg:last-child{animation:spin 1s linear infinite}
+.release .pick{color:#aeebc9;font-weight:700;letter-spacing:.02em}
+.autoPlay{margin:8px 0 4px}
+.autoPlay:disabled{opacity:.42}
+.cloud .ro{overflow-wrap:anywhere;text-align:left}
+.cloud .ro:disabled{opacity:.65}
+.tv :focus{outline:3px solid #e2c6ff;outline-offset:-3px;border-radius:10px;background-color:#383048}
+.tv .watch{max-width:1020px;margin:auto}
+.tv #nav button{font-size:15px}
+.tv .p{min-width:128px}
+.tv .pb button{min-width:44px}
+.tv .release{scroll-margin-block:100px}
+.tv .r{scroll-padding:16px}
+.tv #sh>div{max-height:85vh;overflow:auto}

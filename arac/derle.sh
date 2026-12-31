@@ -16,12 +16,15 @@ echo "6a15a1f7acd0738a31acce0c7e5eb6f5f340b62e6b64d8f83df547da56a44b47  $VLC" | 
 mkdir -p "$TEMP"/{assets/sine,res/drawable-nodpi,classes,dex,lib}
 cp "$ROOT"/web/* "$TEMP/assets/sine/"
 if [[ -n "${DENEME:-}" ]]; then
-  cp film.mp4 "$TEMP/assets/film.mp4"
   sed -i "/^ana();$/r $ROOT/deneme/player.js" "$TEMP/assets/sine/a.js"
 fi
 cp "$ROOT/arac/simge/xxxhdpi.png" "$TEMP/res/drawable-nodpi/sine.png"
 unzip -q "$VLC" classes.jar "jni/$ABI/*" -d "$TEMP"
 mv "$TEMP/jni/$ABI" "$TEMP/lib/"
+if [[ -z "${DENEME:-}" ]]; then
+  unzip -q "$VLC" "jni/armeabi-v7a/*" -d "$TEMP"
+  mv "$TEMP/jni/armeabi-v7a" "$TEMP/lib/"
+fi
 "$BT/aapt2" compile --dir "$TEMP/res" -o "$TEMP/resources.zip"
 "$BT/aapt2" link -I "$AJ" --manifest "$ROOT/arac/AndroidManifest.xml" --min-sdk-version 30 --target-sdk-version 34 --version-code "$((2103000+N))" --version-name "${SINE_VERSION:-1.0.$N}" "${FLAGS[@]}" -A "$TEMP/assets" -o "$TEMP/base.apk" "$TEMP/resources.zip"
 javac -nowarn --release 11 -classpath "$AJ:$TEMP/classes.jar" -d "$TEMP/classes" "$ROOT"/java/tv/sine/*.java

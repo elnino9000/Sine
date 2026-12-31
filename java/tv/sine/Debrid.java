@@ -15,6 +15,7 @@ import java.util.concurrent.*;
 import javax.crypto.*;
 import javax.crypto.spec.GCMParameterSpec;
 import org.json.JSONObject;
+import org.json.JSONArray;
 
 /** Auth stays in Android. Never accept an arbitrary request URL from the WebView. */
 final class Debrid {
@@ -60,10 +61,20 @@ final class Debrid {
         return new String(c.doFinal(Base64.decode(prefs.getString("data",""), 2)), "UTF-8");
     }
 
+    private boolean routeChecked;
     private final DebridRoute route = new DebridRoute();
 
     private JSONObject api(String token, String path, String form) throws Exception {
-        return route.execute(form == null, host -> request(host,token,path,form));
+        // Pick a reachable host with a read-only call before the first write.
+        if(form!=null&&!routeChecked){
+            JSONObject user=api(token,"user",null);
+            if(user.has("error"))return user;
+        }
+        try{
+            JSONObject result=route.execute(form == null, host -> request(host,token,path,form));
+            if(!result.has("error"))routeChecked=true;
+            return result;
+        }catch(IOException e){routeChecked=false;throw e;}
     }
 
     private JSONObject request(String host, String token, String path, String form) throws Exception {
@@ -93,6 +104,18 @@ final class Debrid {
                 for (int n; (n = in.read(chunk)) != -1;) {
                     if (buf.size()+n > 4194304) throw new IOException();
                     buf.write(chunk,0,n);
+                }
+                if(path.equals("torrents?limit=100")){
+                    JSONArray raw=new JSONArray(buf.toString("UTF-8")),items=new JSONArray();
+                    for(int i=0;i<raw.length();i++){
+                        JSONObject row=raw.getJSONObject(i);
+                        String id=row.optString("id"),hash=row.optString("hash");
+                        if(!id.matches("[a-zA-Z0-9]+")||!hash.matches("[a-fA-F0-9]{40}"))continue;
+                        items.put(new JSONObject().put("id",id).put("hash",hash.toLowerCase(java.util.Locale.ROOT))
+                            .put("filename",row.optString("filename","Video")).put("status",row.optString("status"))
+                            .put("progress",row.optInt("progress")));
+                    }
+                    return new JSONObject().put("items",items);
                 }
                 return new JSONObject(buf.toString("UTF-8"));
             }
@@ -197,6 +220,9 @@ final class Debrid {
                     catch (Exception e) { reply(id,error("Kayıtlı anahtar okunamadı. Anahtarı değiştir ile tekrar bağlan.")); return; }
                 }
                 if ("check".equals(op)) { reply(id,account(token,false)); return; }
+                if("library".equals(op)){
+                    reply(id,api(token,"torrents?limit=100",null));return;
+                }
                 JSONObject data;
                 if ("add".equals(op) && arg.matches("[a-f0-9]{40}"))
                     data = api(token,"torrents/addMagnet","magnet="+URLEncoder.encode("magnet:?xt=urn:btih:"+arg,"UTF-8"));

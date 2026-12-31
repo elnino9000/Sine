@@ -6,6 +6,7 @@ import time
 import urllib.request
 
 import websocket
+from video_server import serve
 
 C = os.path.abspath('sonuc')
 os.makedirs(C, exist_ok=True)
@@ -41,6 +42,7 @@ def js(k, bekle=0):
 def basla():
     global ws
     subprocess.run(['adb','install','-r','sine-test.apk'],check=True)
+    subprocess.run(['adb','reverse','tcp:18771','tcp:18771'],check=True)
     sh('adb logcat -c')
     sh('adb shell am start -n tv.sine.app/tv.sine.Main')
     son = None
@@ -73,12 +75,29 @@ def basla():
     assert state.get('ready') and state.get('time',0)>1, "video başlamadı"
     for _ in range(12):
         tracks=js('S.testTracks()',1)
-        if tracks.get('sub') and dict(tracks['audio']).get(tracks['selected'])=='en':
+        if tracks.get('name')=='fixture.srt' and tracks.get('sub') and dict(tracks['audio']).get(tracks['selected'])=='en':
             break
     yazi('Ses ve altyazı',tracks)
+    assert tracks.get('frames',0)>0 or tracks.get('output'), 'Görüntü çıkışı yok'
     assert tracks.get('sub'), 'Türkçe test altyazısı seçilmedi'
     assert dict(tracks['audio']).get(tracks['selected'])=='en', 'Orijinal ses seçilmedi'
     ekran('video')
+    assert tracks.get('name')=='fixture.srt', tracks
+    first=tracks['track']
+    js('S.testOther()',1)
+    for _ in range(8):
+        tracks=js('S.testTracks()',1)
+        if tracks.get('name')=='ikinci.srt' and tracks.get('track')!=first and tracks.get('sub'):
+            break
+    else:
+        raise AssertionError(tracks)
+    for target in (31, 3):
+        js('S.testSeek(%d)' % target,2)
+        state=js('S.durum()')
+        assert state['playing'] and target<=state['time']<target+8, state
+        later=js('S.durum()',1)
+        assert js('S.durum().time')>later['time'], later
+        yazi('Sarma',target,state)
     js("document.querySelectorAll('#alt [data-dl]')[1].click();document.querySelector('[data-m=speed]').click();document.querySelector('[data-rate=\"1.25\"]').click()",2)
     tracks=js('S.testTracks()')
     assert tracks['delay']==-0.1 and tracks['rate']==1.25, tracks
@@ -101,7 +120,9 @@ def basla():
     assert not js('S.durum().ready')
     open('basarili','w').write('1')
 
+server=serve()
 try:
     basla()
 finally:
+    server.shutdown()
     yazi(sh("adb logcat -d -s AndroidRuntime:E chromium:E VLC:E | tail -80"))

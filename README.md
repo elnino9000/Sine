@@ -1,6 +1,6 @@
 # Sine
 
-Android 11 ve üzeri ARM64 telefonlar için bağımsız film ve dizi oynatıcısı. 1.0.14 sürümünden itibaren Kodi kurulumu, servisleri ve eklentileri kullanılmaz. Uygulamanın kendi libVLC oynatıcısı vardır.
+Android 11 ve üzeri ARM ve ARM64 telefonlar ve Google TV cihazları için bağımsız film ve dizi oynatıcısı. 1.0.14 sürümünden itibaren Kodi kurulumu, servisleri ve eklentileri kullanılmaz. Uygulamanın kendi libVLC oynatıcısı vardır.
 
 ## Kullanım
 
@@ -21,3 +21,9 @@ Android SDK 35, JDK 17, Python 3, Node.js ve bir Android imza anahtarı kullan. 
 ## Lisanslar
 
 Sine GPL-2.0-or-later. [VideoLAN libVLC 3.6.5](https://code.videolan.org/videolan/libvlcjni) dinamik bağlıdır. [LGPL 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html). [VLC kaynakları](https://code.videolan.org/videolan/vlc). Yazı tipleri SIL OFL. Bu ürün TMDB API'sini kullanır ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.
+
+## Sunucusuz kullanım
+
+Real-Debrid hesabını Profil'den bağla. Listem içindeki Real-Debrid bölümü son 100 aktarımı gösterir. Aktarım takibi ekran açıkken yenilenir. Filmin kaynak ekranında Önerileni oynat, önce hesaptaki eşleşmeleri değerlendirir. Yeni kaynak seçimi hesabına aktarım ekleyebilir. Hesabımda etiketi paket eşleşmesini gösterir. Sağlayıcının erişim izni ve dosya seçimi oynatma sırasında doğrulanır.
+
+Altyazı menüsündeki Sesle otomatik eşleştir isteğe bağlıdır. Android bu özelliğe mikrofon izni ister. Sine yalnızca kendi libVLC ses oturumundaki frekans seviyelerini kullanır. Ses kaydetmez. Oturum desteği olmayan cihazlarda dosya ve altyazı zaman eşleştirmesi devam eder. İndirilen altyazının zaman çizelgesi ile yaklaşık 50 saniyelik oynatma karşılaştırılır. İki ölçüm birbiriyle tutarlıysa gecikme düzeltilir. Elle gecikme ayarı bu düzeltmenin önüne geçer.

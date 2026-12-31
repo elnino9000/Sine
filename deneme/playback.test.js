@@ -22,3 +22,17 @@ test('Eşleşen altyazıya öncelik verilir, PAL süreleri düzeltilir',()=>{
  assert.equal(L.sync(text,a,24),'00:00:25,000 --> 00:00:50,000');
  assert.equal(L.sync(text,a,0),text);
 });
+test('Boş başlangıç sinyalleri yazılım çözücüye geçişi engellemez',()=>{
+ assert.equal(P.started({on:false,c:0}),false);
+ assert.equal(P.started({on:true,c:0}),false);
+ assert.equal(P.started({on:true,c:3,frames:0}),false);
+ assert.equal(P.started({on:true,c:3,frames:2}),true);
+ assert.equal(P.started({on:true,c:1}),true);
+});
+test('Dizi geçmişi bölümleri korur, devam satırı son bölümü gösterir',()=>{
+ const a={x:{imdb:'tt5',S:1,B:1},a:1,c:20,d:500};
+ const b={...a,x:{...a.x,B:2},a:2};
+ assert.equal(P.sameEpisode(a.x,b.x),false);
+ assert.deepEqual(P.continueRows([a,b]),[b]);
+ assert.deepEqual(P.continueRows([a,{...b,finished:true}]),[]);
+});

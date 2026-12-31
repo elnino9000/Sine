@@ -31,7 +31,19 @@ public final class Main extends Activity {
     private boolean fullscreen;
     private String mode="normal";
     private float density;
-    private long resumeAt;
+    private final java.util.concurrent.ExecutorService matcher=Executors.newSingleThreadExecutor();
+    private String matchSource;
+    private boolean videoOutput;
+    private long seekTarget;
+    private final Runnable seekTask=()->{
+        MediaPlayer p=player;
+        if(p==null)return;
+        if(!p.isSeekable()){js("S.noSeek("+this.serial+")");return;}
+        long target=seekTarget;
+        this.playback.execute(()->{
+            if(player==p)p.setTime(target,false);
+        });
+    };
     private int serial;
 
     private final java.util.concurrent.ExecutorService playback=Executors.newSingleThreadExecutor();
@@ -117,6 +129,7 @@ public final class Main extends Activity {
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
         setupAudio();
+        if(tv())setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         density=getResources().getDisplayMetrics().density;
         FrameLayout frame=new FrameLayout(this);
         screen=new SurfaceView(this);
@@ -157,10 +170,64 @@ public final class Main extends Activity {
         player.setScale(scale);
     }
 
+    private int session;
+    private android.media.audiofx.Visualizer meter;
+    private final byte[] spectrum=new byte[512];
+    private final Runnable measure=new Runnable(){
+        public void run(){
+            if(meter==null||player==null)return;
+            try{
+                if(player.isPlaying()&&meter.getFft(spectrum)==0){
+                    int hz=meter.getSamplingRate()/1000;
+                    double voice=0,other=0;
+                    for(int i=1;i<256;i++){
+                        int f=i*hz/512;
+                        int a=spectrum[2*i],b=spectrum[2*i+1];
+                        if(f>=170&&f<=3800)voice+=a*a+b*b;
+                        else other+=a*a+b*b;
+                    }
+                    int level=(int)(100*Math.log1p(voice/(1+Math.sqrt(other))));
+                    js("S.level("+serial+","+level+","+android.os.SystemClock.elapsedRealtime()+")");
+                }
+                clock.postDelayed(this,100);
+            }catch(RuntimeException e){stopMeter();}
+        }
+    };
+    private void stopMeter(){
+        clock.removeCallbacks(measure);
+        if(meter!=null){meter.release();meter=null;}
+    }
+    private void meter(boolean on,boolean ask){
+        stopMeter();
+        if(!on||player==null)return;
+        String permission=android.Manifest.permission.RECORD_AUDIO;
+        if(checkSelfPermission(permission)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            if(ask)requestPermissions(new String[]{permission},71);
+            else js("S.meterFailed()");
+            return;
+        }
+        try{
+            // Never use session 0 (the global output mix).
+            if(session<=0)throw new IllegalStateException();
+            meter=new android.media.audiofx.Visualizer(session);
+            if(meter.getEnabled())meter.setEnabled(false);
+            if(meter.setCaptureSize(512)!=0||meter.setScalingMode(android.media.audiofx.Visualizer.SCALING_MODE_AS_PLAYED)!=0||
+                meter.setEnabled(true)!=0)throw new IllegalStateException();
+            clock.post(measure);
+        }catch(RuntimeException e){stopMeter();js("S.meterFailed()");}
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code==71)meter(true,false);
+    }
+
     private void stopVideo(){
+        stopMeter();
+        matchSource=null;
         clock.removeCallbacks(tick);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if(player==null)return;
+        clock.removeCallbacks(seekTask);
         MediaPlayer old=player;
         player=null;
         old.setEventListener(null);
@@ -178,40 +245,42 @@ public final class Main extends Activity {
         });
     }
 
-    private void play(String url,long position,int id){
+    private void play(String url,long position,int id,boolean software){
         stopVideo();
         serial=id;
         Uri uri=Uri.parse(url);
         boolean local=(getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0
-            && url.equals("file://"+getFilesDir()+"/film.mp4");
+            && url.equals("http://127.0.0.1:18771/video.mp4");
         if(!local&&!"https".equals(uri.getScheme())){js("S.end("+id+",true)");return;}
-        if(local){
-            try(InputStream in=getAssets().open("film.mp4");OutputStream out=openFileOutput("film.mp4",MODE_PRIVATE)){
-                byte[] chunk=new byte[65536];
-                for(int n;(n=in.read(chunk))!=-1;)out.write(chunk,0,n);
-            }catch(IOException ex){js("S.end("+id+",true)");return;}
-        }
-        if(!focusAudio()){js("S.end("+id+",true)");return;}
+        if(!focusAudio()){js("S.end("+id+",true,'Ses başka bir uygulamada kullanılıyor')");return;}
         if(engine==null){
             java.util.ArrayList<String> opts=new java.util.ArrayList<>();
+            try{session=audio.generateAudioSessionId();}catch(RuntimeException ignored){}
+            if(session>0)opts.add("--audiotrack-session-id="+session);
+            opts.add("--stats");
             opts.add("--freetype-color=15976192");
             opts.add("--freetype-outline-thickness=3");
             opts.add("--freetype-outline-color=0");
             engine=new LibVLC(this,opts);
         }
         MediaPlayer p=new MediaPlayer(engine);
+        if(!local&&uri.getHost()!=null&&uri.getHost().endsWith(".real-debrid.com"))matchSource=url;
+        videoOutput=false;
         player=p;
-        resumeAt=position;
+
         mode="normal";
         p.getVLCVout().setVideoView(screen);
         p.getVLCVout().attachViews();
         p.setEventListener(e->{
             if(player!=p)return;
             switch(e.type){
+                case MediaPlayer.Event.Vout:
+                    videoOutput=e.getVoutCount()>0;
+                    break;
                 case MediaPlayer.Event.Playing:
                     if(stopped||!focused){p.pause();break;}
                     applyVolume();
-                    if(resumeAt>0){p.setTime(resumeAt);resumeAt=0;}
+
                     layout();
                     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     clock.removeCallbacks(tick);
@@ -228,13 +297,27 @@ public final class Main extends Activity {
             }
         });
         Media media=new Media(engine,uri);
-        media.setHWDecoderEnabled(true,false);
-        media.addOption(":network-caching=1500");
+        media.setHWDecoderEnabled(!software,false);
+        media.addOption(":network-caching=2000");
+        media.addOption(":http-reconnect");
+        if(position>0)media.addOption(":start-time="+(position/1000.0));
         p.setMedia(media);
         media.release();
         layout();
         applyVolume();
         p.play();
+    }
+
+    private void matchAfterStart(MediaPlayer p,int id){
+        String source=matchSource;
+        matchSource=null;
+        if(source==null)return;
+        matcher.execute(()->{
+            if(player!=p)return;
+            String match="";
+            try{match=MovieMatch.identify(source);}catch(Exception ignored){}
+            if(player==p)js("S.movieMatch("+id+",'"+match+"')");
+        });
     }
 
     private JSONArray tracks(MediaPlayer.TrackDescription[] values,int kind)throws JSONException{
@@ -256,6 +339,15 @@ public final class Main extends Activity {
         return a;
     }
 
+    private int frames(MediaPlayer p){
+        IMedia media=p.getMedia();
+        if(media==null)return -1;
+        try{
+            IMedia.Stats stats=media.getStats();
+            return stats==null?-1:stats.displayedPictures;
+        }finally{media.release();}
+    }
+
     private final Runnable tick=new Runnable(){
         public void run(){
             MediaPlayer p=player;
@@ -271,6 +363,9 @@ public final class Main extends Activity {
                     .put("subtitleenabled",p.getSpuTrack()>=0)
                     .put("currentsubtitle",new JSONObject().put("index",p.getSpuTrack()))
                     .put("currentaudiostream",new JSONObject().put("index",p.getAudioTrack()));
+                int count=frames(p);
+                if(count>=0)data.put("frames",count);
+                data.put("videoOutput",videoOutput);
                 js("S.tick("+serial+","+data.toString()+")");
             }catch(JSONException ignored){}
             clock.postDelayed(this,600);
@@ -282,7 +377,11 @@ public final class Main extends Activity {
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY:View.SYSTEM_UI_FLAG_VISIBLE);
     }
 
+    private boolean tv(){
+        return getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK);
+    }
     public final class Bridge {
+        @JavascriptInterface public boolean television(){return tv();}
         @JavascriptInterface public void kutu(float x,float y,float w,float h,float ratio){
             runOnUiThread(()->{
                 if(isInPictureInPictureMode())return;
@@ -292,7 +391,10 @@ public final class Main extends Activity {
             });
         }
         @JavascriptInterface public void start(String url,long position,int id){
-            runOnUiThread(()->play(url,position,id));
+            runOnUiThread(()->play(url,position,id,false));
+        }
+        @JavascriptInterface public void retryVideo(String url,long position,int id){
+            runOnUiThread(()->play(url,position,id,true));
         }
         @JavascriptInterface public void subtitle(String text,int id){
             if(text==null||text.length()>4194304||!text.contains("-->"))return;
@@ -308,6 +410,8 @@ public final class Main extends Activity {
                 MediaPlayer p=player;
                 if(p==null)return;
                 switch(kind){
+                    case "meter":meter(amount>0,amount==2);break;
+                    case "match":if(serial==(int)amount)matchAfterStart(p,serial);break;
                     case "stop":stopVideo();break;
                     case "toggle":
                         resumeOnGain=false;
@@ -315,7 +419,11 @@ public final class Main extends Activity {
                         break;
                     case "rate":if(amount>=0.5&&amount<=2)p.setRate((float)amount);break;
                     case "pip":picture();break;
-                    case "seek":p.setTime((long)(amount*1000));break;
+                    case "seek":
+                        seekTarget=Math.max(0,Math.round(amount*1000));
+                        clock.removeCallbacks(seekTask);
+                        clock.postDelayed(seekTask,160);
+                        break;
                     case "delay":
                         delayMicros=Math.round(amount*1000000);
                         clock.removeCallbacks(syncDelay);
@@ -335,7 +443,7 @@ public final class Main extends Activity {
         }
         @JavascriptInterface public void tam(boolean on){runOnUiThread(()->{
             fullscreen=on;
-            setRequestedOrientation(on?ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            setRequestedOrientation((on||tv())?ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
             bars();
         });}
         @JavascriptInterface public void isik(float amount){runOnUiThread(()->{
@@ -355,6 +463,23 @@ public final class Main extends Activity {
     }
 
     private int subVersion;
+    private void verifySubtitle(int id,int version,java.util.Set<Integer> before,int attempt){
+        MediaPlayer p=player;
+        if(p==null||serial!=id||subVersion!=version)return;
+        MediaPlayer.TrackDescription[] tracks=p.getSpuTracks();
+        if(tracks!=null)for(MediaPlayer.TrackDescription t:tracks){
+            if(t.id<0||before.contains(t.id))continue;
+            if(p.getSpuTrack()==t.id){
+                syncDelay.run();
+                js("S.attached("+id+",true,"+t.id+")");
+                return;
+            }
+            if(attempt%4==0)p.setSpuTrack(t.id);
+            break;
+        }
+        if(attempt<40)clock.postDelayed(()->verifySubtitle(id,version,before,attempt+1),125);
+        else js("S.attached("+id+",false)");
+    }
     private final java.util.List<File> subtitles=new java.util.ArrayList<>();
 
     private void attachSubtitle(byte[] bytes,int id,int version,String extension){
@@ -364,9 +489,12 @@ public final class Main extends Activity {
             runOnUiThread(()->{
                 if(player==null||serial!=id||subVersion!=version){f.delete();return;}
                 subtitles.add(f);
-                boolean added=player.addSlave(IMedia.Slave.Type.Subtitle,f.getPath(),true);
-                if(added)clock.postDelayed(syncDelay,250);
-                js("S.attached("+id+","+added+")");
+                java.util.Set<Integer> before=new java.util.HashSet<>();
+                MediaPlayer.TrackDescription[] tracks=player.getSpuTracks();
+                if(tracks!=null)for(MediaPlayer.TrackDescription t:tracks)before.add(t.id);
+                if(player.addSlave(IMedia.Slave.Type.Subtitle,f.getPath(),false))
+                    verifySubtitle(id,version,before,0);
+                else js("S.attached("+id+",false)");
             });
         }catch(IOException e){js("S.attached("+id+",false)");}
     }
@@ -436,7 +564,7 @@ public final class Main extends Activity {
     @Override protected void onResume(){super.onResume();external=false;bars();}
     @Override protected void onDestroy(){
         unregisterReceiver(noisy);
-        stopVideo();files.shutdownNow();
+        stopVideo();files.shutdownNow();matcher.shutdownNow();
         if(engine!=null)playback.execute(engine::release);
         playback.shutdown();
         rd.close();web.destroy();web=null;super.onDestroy();
