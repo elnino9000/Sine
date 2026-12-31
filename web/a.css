@@ -99,3 +99,18 @@ body.im #nav{display:none}
 @supports not (aspect-ratio:1){.p i::before,.w i::before,.kt i::before,.kr i::before{content:"";display:block;padding-top:150%}.w i::before{padding-top:56.25%}.kt i::before,.kr i::before{padding-top:100%}.p i,.kt i,.kr i{position:relative}.p i>img,.w i>img,.kt i>img,.kr i>img,.p i>.x,.kt i>.x,.kr i>.x{position:absolute;top:0;left:0;height:100%;width:100%}}
 body.film-acik #kok,body.film-acik #kok *{visibility:hidden!important;transition:none!important}.acl .pc,.acl .pb,.acl #pk{visibility:hidden}
 button:focus-visible,[tabindex]:focus-visible{outline:none}
+
+.trm{padding:12px 20px 64px;line-height:1.45}
+.trm p,.bul small{display:block;color:#bbb;font-size:14px;margin:10px 0}
+.trm details,.trm h2{margin-bottom:16px}
+.trm textarea,.trm input,.bul button{background:#202020;color:white;border:0;border-radius:12px;padding:12px;width:100%;font:inherit;text-align:left;user-select:text;-webkit-user-select:text}
+.trm input{width:62px;margin-bottom:16px}
+.bul button{display:block;margin-top:10px;overflow-wrap:anywhere}
+.bul small{margin-bottom:0;color:var(--m)}
+.trm .B{margin:6px 0}.trm .B[hidden]{display:none}.trm [data-rd]{color:var(--m)}
+.sources>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid #333;padding:10px 0}
+.sources label{flex:1;display:flex;align-items:center;font-weight:bold}
+.sources input[type=checkbox]{width:20px;height:20px;margin:0 9px 0 0;accent-color:var(--m);appearance:auto}
+.sources button{color:var(--m);font-size:14px;padding:8px 3px}
+.sources small:not(:empty){width:100%;color:#bbb}
+.trm [role=status]{overflow-wrap:anywhere}

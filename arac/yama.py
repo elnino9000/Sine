@@ -5,7 +5,7 @@ import shutil
 import sys
 
 K, KOK = sys.argv[1], os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-YENI = 'tv.sine.app'
+YENI = 'tv.sine.deneme' if os.environ.get('SINE_TEST_APK') else 'tv.sine.app'
 
 
 def oku(p):
@@ -21,6 +21,14 @@ def degis(s, a, b):
     s, n = re.subn(a, b, s)
     assert n, 'beklenen yer bulunamadı: ' + a
     return s
+
+
+# GitHub sürüm etiketiyle Android paket sürümünü eşleştir.
+if os.environ.get('GITHUB_RUN_NUMBER') and not os.environ.get('SINE_TEST_APK'):
+    run = int(os.environ['GITHUB_RUN_NUMBER'])
+    meta = K + '/apktool.yml'
+    config = degis(oku(meta), r'(?m)^  versionCode: .+$', f'  versionCode: {2103000 + run}')
+    yaz(meta, degis(config, r'(?m)^  versionName: .+$', f'  versionName: 1.0.{run}'))
 
 
 p = K + '/AndroidManifest.xml'
@@ -45,6 +53,8 @@ for kok, _, dosyalar in os.walk(K + '/res'):
         q = os.path.join(kok, 'strings.xml')
         t = oku(q)
         y = re.sub(r'(<string name="app_name">)[^<]*', r'\1Sine', t)
+        if os.environ.get('SINE_TEST_APK'):
+            y = y.replace('>Sine<', '>Sine Test<')
         n += t != y
         yaz(q, y)
 assert n, 'uygulama adı'
@@ -110,7 +120,8 @@ yaz(q, degis(oku(q), r'(<setting id="audiooutput\.guisoundmode"[^>]*>(?:(?!</set
 # Telefondaki asıl Kodi ile aynı kapıyı paylaşmasın (Hat.java ile aynı sayı).
 q = A + '/system/advancedsettings.xml'
 assert not os.path.exists(q), 'advancedsettings zaten var'
-yaz(q, '<advancedsettings version="1.0"><jsonrpc><tcpport>47391</tcpport></jsonrpc></advancedsettings>\n')
+port = 47392 if os.environ.get('SINE_TEST_APK') else 47391
+yaz(q, f'<advancedsettings version="1.0"><jsonrpc><tcpport>{port}</tcpport></jsonrpc></advancedsettings>\n')
 # Kodi'nin sarma çubuğu yalnızca Kodi'nin kendi ekranı açıkken görünsün; Sine'de kendi çubuğu var.
 q = A + '/addons/skin.estuary/xml/DialogSeekBar.xml'
 yaz(q, oku(q).replace('<window>', '<window>\n\t<visible>!String.IsEmpty(Window(home).Property(sine.kodi))</visible>', 1))

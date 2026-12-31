@@ -68,7 +68,7 @@ let ks='kay';async function kes(){const v=$('#v-kes'),n=ks;v.innerHTML=`<div cla
  else{const g=(await T(`/genre/${ks}/list`)).genres;h=g.map(x=>`<button class="ls" data-tu="${ks}:${x.id}" data-n="${E(x.name)}"><div><b>${E(x.name)}</b></div>${I('sag')}</button>`).join('')}}catch{h=bos('bag','Yüklenemedi','Tekrar dene.')}
  if(ks===n&&e.isConnected){e.innerHTML=h;look(e)}}
 function lis(){const l=R(Z.list);$('#v-lis').innerHTML=`<div class="hd"><h1>Listem</h1></div>${l.length?`<div class="gr" style="padding-top:2px">${l.map(po).join('')}</div>`:bos('lis','Listen boş','Bir filmin sayfasında Listem’e dokunarak ekle.')}`;look($('#v-lis'))}
-function pro(){const sn=Object.values(Z.hist).reduce((a,h)=>a+(h.w||0),0);$('#v-pro').innerHTML=`<div class="hd"><h1>Profil</h1></div><div class="st"><div><b>${Object.keys(Z.hist).length}</b><small>açılan</small></div><div><b>${Z.list.length}</b><small>listede</small></div><div><b>${sn>=3600?tr1(sn/3600):Math.round(sn/60)}</b><small>${sn>=3600?'saat':'dakika'}</small></div></div>
+function pro(){const sn=Object.values(Z.hist).reduce((a,h)=>a+(h.w||0),0);$('#v-pro').innerHTML=`<div class="hd"><h1>Profil</h1></div><div style="padding:0 20px"><button class="B" data-rd>Real-Debrid hesabı</button></div><div class="st"><div><b>${Object.keys(Z.hist).length}</b><small>açılan</small></div><div><b>${Z.list.length}</b><small>listede</small></div><div><b>${sn>=3600?tr1(sn/3600):Math.round(sn/60)}</b><small>${sn>=3600?'saat':'dakika'}</small></div></div>
  ${[['tmdb','TMDB bağlantısı',key?'Bağlı':'Afişli satırlar ve film bilgileri için','bag'],['satir','Ana sayfa satırları',Z.pin.length?Z.pin.map(p=>p.n).join(', '):'Eklentindeki bir listeyi raptiye ile ekle','ign'],['kur','Eklenti kur ve yönet','Kodi’nin eklenti ekranı','eke'],['kodi','Kodi’yi aç','Bütün Kodi menüleri ve ayarları','fra'],['oynat','Oynatıcı ve altyazı ayarları','Dil, yazı boyutu, renk','alt'],['sil','İzleme geçmişini temizle','Kaldığın yerler silinir','car'],['cik','Kapat','Kodi’yi tamamen kapatır','guc']].map(([k,b,a,i])=>`<button class="ro" data-z="${k}">${I(i)}<div>${b}<small>${E(a)}</small></div>${I('sag')}</button>`).join('')}<p class="fo">Film bilgileri ve görseller TMDB’den gelir. Bu ürün TMDB API’sini kullanır ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır. Sine, açık kaynaklı Kodi 21.3 üzerine kuruludur; Kodi Vakfı ile bağlantısı yoktur.</p>`}
 const sayfa={ana:devam,kes,lis,pro};function gitS(k){if(k===cur){while(ust.length)geri();$('#v-'+k).scrollTo({top:0,behavior:'smooth'});return}while(ust.length)geri();cur=k;$$('.v').forEach(v=>v.classList.toggle('on',v.id==='v-'+k));$$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===k));$('#top').hidden=k!=='ana';sayfa[k]()}
 
@@ -84,14 +84,14 @@ async function klasorAc(y,n){const o=acS(`<div class="st2"><button data-ge aria-
  pin.onclick=()=>{if(Z.pin.some(p=>p.y===y)){Z.pin=Z.pin.filter(p=>p.y!==y);toast('Ana sayfadan kaldırıldı')}else{Z.pin.unshift({n,y});toast('Ana sayfaya eklendi')}save();pb();ana()};
  const ciz=async yeni=>{const e=$('.ic',o);try{const l=R(await klasor(y,yeni));if(!o.isConnected)return;const af=l.filter(x=>x.p).length>l.length*.6;e.innerHTML=!l.length?bos('dos','Burada bir şey yok','Eklenti boş liste gönderdi ya da kendi penceresini açtı.','<button class="B d" data-ye style="margin-top:22px">Yenile</button>'):af?`<div class="gr" style="padding-top:4px">${l.map(po).join('')}</div>`:l.map(sat).join('');look(e)}catch(x){if(o.isConnected)e.innerHTML=bos('bag',x.message==='sure'?'Eklenti yanıt vermedi':'Liste açılamadı','Eklenti hata verdi ya da internet yok.','<button class="B d" data-ye style="margin-top:22px">Tekrar dene</button>')}const q=$('[data-ye]',e);if(q)q.onclick=()=>{e.innerHTML=DN;ciz(1)}};ciz()}
 const sat=x=>{const g=!x.dir&&x.l||x.B;return`<button class="ls" data-d="${E(x.k)}"><i class="${g?'g':''}">${(g?x.l||x.b:x.ic)?pic(g?x.l||x.b:x.ic):I(x.dir?'dos':'oyn')}</i><div><b>${E(x.n)}</b>${x.o?`<small>${E(x.o)}</small>`:''}</div>${x.dir?I('sag'):''}</button>`};
-function dokun(x){if(!x)return;if(x.k.startsWith('tmdb:'))return detay(x);if(x.dir)return klasorAc(x.k,x.n);if(!x.oy){yap(`RunPlugin("${x.k.replace(/"/g,'%22')}")`);mesgul('Eklenti çalışıyor',2500);return}if(x.B&&x.dz)return oynat(x);kart(x)}
+function dokun(x){if(!x)return;if(x.imdb&&!x.rd)return torrentAc(x);if(x.k.startsWith('tmdb:'))return detay(x);if(x.dir)return klasorAc(x.k,x.n);if(!x.oy){yap(`RunPlugin("${x.k.replace(/"/g,'%22')}")`);mesgul('Eklenti çalışıyor',2500);return}if(x.B&&x.dz)return oynat(x);kart(x)}
 /* Oynatılabilir film sayfası */
 function kart(x){const h=Z.hist[x.k],q=h&&h.c>60&&h.c/h.d<.94;acS(`<button class="bk" data-ge aria-label="Geri">${I('geri')}</button><div class="dt" style="margin-top:-44px">${pic(x.b||x.p||x.l,x.n)}<div class="hi">${baslik(x)}<div class="mt">${pu(x)?`<b>${pu(x)}</b>`:''}${x.y?`<span>${x.y}</span>`:''}${x.sr?`<span>${dk(x.sr/60)}</span>`:''}${x.gn?`<span>${E(x.gn)}</span>`:''}</div></div></div><div style="padding:16px 20px 0;display:grid;gap:10px"><button class="B" data-oy="${E(x.k)}">${I('oyn')}${q?`Devam et, ${hm(h.c)}`:'Oynat'}</button>${q?`<button class="B d" data-bas="${E(x.k)}">Baştan başlat</button>`:''}</div><div class="ac"><button data-l="${E(x.k)}" class="${ln(x)?'on':''}">${I('lis')}Listem</button></div><p class="tx">${E(x.o||'')}</p>`)}
 /* TMDB film sayfası */
 async function detay(x){const o=acS(`<button class="bk" data-ge aria-label="Geri">${I('geri')}</button><div class="dt" style="margin-top:-44px">${pic(x.b||x.p,x.n)}<div class="hi"><h1 class="bs" style="text-align:center">${E(x.n)}</h1></div></div><div class="ic">${DN}</div>`);
  try{const d=await T(`/${x.t}/${x.id}`,{append_to_response:'credits,videos,images,recommendations',include_image_language:'tr,en,null',include_video_language:'tr,en'});if(!o.isConnected)return;const L=d.images?.logos||[],lg=(L.find(l=>l.iso_639_1==='tr')||L.find(l=>l.iso_639_1==='en')||L[0])?.file_path;x={...tm(d,x.t),lg:im(lg,'w500')};R([x]);const sr=x.t==='tv'?d.number_of_seasons+' sezon':d.runtime?dk(d.runtime):'',vd=(d.videos?.results||[]).filter(v=>v.site==='YouTube'),fr=vd.find(v=>v.type==='Trailer'&&v.iso_639_1==='tr')||vd.find(v=>v.type==='Trailer')||vd[0];
  $('.dt',o).innerHTML=`${pic(x.b||x.p,x.n)}<div class="hi">${x.lg?`<img class="lg" data-s="${E(x.lg)}" alt="${E(x.n)}">`:`<h1 class="bs" style="text-align:center">${E(x.n)}</h1>`}<div class="mt">${pu(x)?`<b>${pu(x)}</b>`:''}<span>${x.y}</span><span>${sr}</span></div><div class="mt" style="color:var(--g)">${(d.genres||[]).slice(0,3).map(g=>E(g.name)).join(', ')}</div></div>`;
- $('.ic',o).innerHTML=`<div style="padding:16px 20px 0"><button class="B" data-ka="${E(x.n)}">${I('ara')}Kaynakta ara</button></div><div class="ac"><button data-y="${fr?E(fr.key):''}">${I('fra')}Fragman</button><button data-l="${E(x.k)}" class="${ln(x)?'on':''}">${I('lis')}Listem</button></div><p class="tx k">${E(d.overview||'Türkçe özet henüz eklenmemiş.')}</p>${(d.credits?.cast||[]).length?`<section class="s"><h2>Oyuncular</h2><div class="r">${d.credits.cast.slice(0,14).map(c=>`<div class="ca"><i>${c.profile_path?pic(im(c.profile_path,'w185'),c.name):E(c.name[0])}</i>${E(c.name)}<small>${E(c.character)}</small></div>`).join('')}</div></section>`:''}${row('Benzerleri',tms(d.recommendations?.results,x.t).slice(0,15))}`;look(o);$('.tx.k',o).onclick=e=>e.target.classList.toggle('k')}catch(e){if(o.isConnected)$('.ic',o).innerHTML=bos('bag','Bilgiler gelmedi','İnternetini kontrol et.')}}
+ $('.ic',o).innerHTML=`<div style="padding:16px 20px 0"><button class="B" data-ka="${E(x.n)}">${I('ara')}Kaynakta ara</button><button class="B" style="margin-top:10px;background:#282828;color:white" data-torrent="${E(x.k)}">Torrent tara</button></div><div class="ac"><button data-y="${fr?E(fr.key):''}">${I('fra')}Fragman</button><button data-l="${E(x.k)}" class="${ln(x)?'on':''}">${I('lis')}Listem</button></div><p class="tx k">${E(d.overview||'Türkçe özet henüz eklenmemiş.')}</p>${(d.credits?.cast||[]).length?`<section class="s"><h2>Oyuncular</h2><div class="r">${d.credits.cast.slice(0,14).map(c=>`<div class="ca"><i>${c.profile_path?pic(im(c.profile_path,'w185'),c.name):E(c.name[0])}</i>${E(c.name)}<small>${E(c.character)}</small></div>`).join('')}</div></section>`:''}${row('Benzerleri',tms(d.recommendations?.results,x.t).slice(0,15))}`;look(o);$('.tx.k',o).onclick=e=>e.target.classList.toggle('k')}catch(e){if(o.isConnected)$('.ic',o).innerHTML=bos('bag','Bilgiler gelmedi','İnternetini kontrol et.')}}
 async function turAc(k,n){const[t,g]=k.split(':');const o=acS(`<div class="st2"><button data-ge aria-label="Geri">${I('geri')}</button><h2>${E(n)}</h2></div><div class="gr" style="padding-top:4px"></div><div class="so" style="height:1px"></div>`);let s=1,m=0,var2=new Set;const yk=async()=>{if(m)return;m=1;try{const j=await T('/discover/'+t,{with_genres:g,page:s++,sort_by:'popularity.desc','vote_count.gte':50}),l=R(tms(j.results,t).filter(x=>!var2.has(x.k)&&var2.add(x.k)));$('.gr',o).insertAdjacentHTML('beforeend',l.map(po).join(''));look(o);m=j.total_pages<s?1:0}catch{m=1}};new IntersectionObserver(l=>l[0].isIntersecting&&yk(),{root:o,rootMargin:'900px'}).observe($('.so',o))}
 
 /* ---------- arama ---------- */
@@ -100,9 +100,207 @@ const yaz=i=>setTimeout(()=>{if(!i?.isConnected)return;i.focus();A?.klavye?.()},
 let bekA=null;function aramaAc(){const o=acS(`<div class="st2" style="padding-right:20px"><button data-ge aria-label="Geri">${I('geri')}</button><form class="se" style="margin:0;flex:1;height:50px">${I('ara')}<input type="search" enterkeyhint="search" autocomplete="off" placeholder="Film ya da dizi"></form></div><div class="as"></div>`),q=$('input',o),e=$('.as',o);let z,n=0;
  const bul=async()=>{const s=q.value.trim(),b=++n;if(s.length<2){e.innerHTML=Z.son.length?`<section class="s"><h2>Son aradıkların</h2><div class="r" style="flex-wrap:wrap">${Z.son.map(t=>`<button class="c" data-as="${E(t)}">${E(t)}</button>`).join('')}</div></section>`:'';return}
  const alt=`<section class="s"><h2>Kaynakta ara</h2><div class="r kr">${ekl.map(a=>`<button data-ke="${E(a.addonid)}" data-q="${E(s)}"><i>${pic(res(a.thumbnail),duz(a.name))}</i>${E(duz(a.name))}</button>`).join('')||'<p style="color:var(--g)">Kurulu eklenti yok</p>'}</div></section>`;if(!$('.kr',e)){e.innerHTML='<div class="s1"></div>'+alt}else $$('[data-ke]',e).forEach(x=>x.dataset.q=s);look(e);
+ if(!key){
+   const area=$('.s1',e);
+   area.innerHTML='<p class="no">Cinemeta’da aranıyor…</p>';
+   const results=await Promise.allSettled(['movie','series'].map(async type=>{
+     const c=new AbortController(),timer=setTimeout(()=>c.abort(),6500);
+     try{
+       const res=await fetch('https://v3-cinemeta.strem.io/catalog/'+type+'/top/search='+encodeURIComponent(s)+'.json',{credentials:'omit',signal:c.signal});
+       if(!res.ok)throw Error();
+       const data=await res.json();
+       return data.metas.filter(m=>/^tt\d+$/.test(m.id)).slice(0,24).map(m=>({
+         k:'imdb:'+m.id,imdb:m.id,t:type==='series'?'tv':'movie',n:m.name,h:m.name,
+         y:String(m.releaseInfo||'').slice(0,4),p:'https://images.metahub.space/poster/small/'+m.id+'/img'
+       }));
+     }finally{clearTimeout(timer)}
+   }));
+   if(b!==n||!area.isConnected)return;
+   area.innerHTML=row('Filmler',results[0].value||[])+row('Diziler',results[1].value||[])||
+     '<p class="no">Cinemeta sonucu yok. Özgün adıyla tekrar dene.</p>';
+   look(area);
+   return;
+ }
  if(key)try{const l=R(tms((await T('/search/multi',{query:s,include_adult:false})).results));if(b===n&&$('.s1',e)){$('.s1',e).innerHTML=l.length?row('Filmler ve diziler',l):'';look(e)}}catch{}};
  $('form',o).onsubmit=v=>{v.preventDefault();q.blur();const s=q.value.trim();if(s){Z.son=[s,...Z.son.filter(t=>t!==s)].slice(0,10);save()}};q.oninput=()=>{clearTimeout(z);z=setTimeout(bul,260)};o.addEventListener('click',v=>{const b=v.target.closest('[data-as]');if(b){q.value=b.dataset.as;bul()}});if(!ekl.length)eklenti();bul();yaz(q)}
 function kaynakta(q){if(!ekl.length)return sheet(`<h2>Kurulu eklenti yok</h2><p class="no">Film açabilmek için önce bir video eklentisi kur.</p><div style="padding:0 20px"><button class="B" data-z="kur">Eklenti kur</button></div>`);sheet(`<h2>${E(q)}</h2><p class="no">Hangi kaynakta aransın?</p><div class="kt" style="padding-top:4px">${ekl.map(a=>`<button data-ke="${E(a.addonid)}" data-q="${E(q)}"><i>${pic(res(a.thumbnail),duz(a.name))}</i>${E(duz(a.name))}</button>`).join('')}</div>`)}
+function rdAccount(){
+ const o=acS(`<div class="st2"><button data-ge aria-label="Geri">${I('geri')}</button><h2>Real-Debrid</h2></div>
+ <div class="trm"><p role="status"></p><p>Hesabına tarayıcıda giriş yap. Kişisel API anahtarını kopyala ve Android penceresine yapıştır. Anahtarını kimseyle paylaşma.</p>
+ <button class="B">API anahtarımı aç ↗</button><button class="B">Hesabı bağla</button><button class="B">Bu cihazdan kaldır</button></div>`);
+ const [open,login,logout]=$$('.B',o), status=$('[role=status]',o);
+ const refresh=()=>{logout.hidden=!window.RD?.connected();login.textContent=logout.hidden?'Hesabı bağla':'Anahtarı değiştir'};
+ refresh();
+ status.textContent=logout.hidden?'Hesap bağlı değil.':'Bu cihazda anahtar kayıtlı.';
+ open.onclick=()=>A?.ac('https://real-debrid.com/apitoken');
+ async function action(op){
+   login.disabled=logout.disabled=true;
+   try{
+     const user=await Debrid.call(op);
+     status.textContent=op==='logout'?'Anahtar cihazdan kaldırıldı.':user.type==='premium'?'Premium hesap bağlandı.':'Hesap bağlandı. Premium üyeliğini kontrol et.';
+   }catch(e){status.textContent=e.message}
+   finally{refresh();login.disabled=logout.disabled=false}
+ }
+ login.onclick=()=>action('login');
+ logout.onclick=()=>action('logout');
+}
+function rdPlay(x,item,bas){
+ if(!window.RD?.connected())return rdAccount();
+ const o=acS(`<div class="st2"><button data-ge aria-label="Geri">${I('geri')}</button><h2>Real-Debrid</h2></div>
+ <div class="trm"><h2>${E(x.n)}</h2><p role="status">Bağlantı yenileniyor…</p><div class="bul"></div></div>`);
+ const check=()=>{if(!o.classList.contains('on'))throw Error('İptal edildi.')};
+ const show=s=>{$('[role=status]',o).textContent=s};
+ const choose=files=>new Promise(resolve=>{
+   show('Oynatılacak dosyayı seç');
+   const list=$('.bul',o);
+   for(const f of files){
+     const b=document.createElement('button');
+     b.textContent=f.path+' · '+(f.bytes/1073741824).toFixed(2)+' GB';
+     b.onclick=()=>{list.replaceChildren();show('Dosya seçiliyor…');resolve(f)};
+     list.append(b);
+   }
+ });
+ Debrid.resolve(item,{check,show,choose}).then(url=>{
+   check();
+   if(o!==$('#ds').lastElementChild)return;
+   geri();
+   oynat({...x,k:x.rd?x.k:'rd:'+item.hash+':'+(item.fileId??item.link.split('/').pop()),rd:item.link,oy:1},bas,url);
+ }).catch(e=>show(e.message));
+}
+const providerSession=new Map();
+function providerMenu(o,tv){
+ const presets=[
+   ['Torrentio','torrentio.strem.fun'],[tv?'EZTV':'YTS',null],
+   ['TorrentsDB','torrentsdb.com'],['MediaFusion','mediafusion.elfhosted.com','/app/configure'],
+   ['Comet','comet.elfhosted.com','/configure'],
+   ['AIOStreams','aiostreams.elfhosted.com','/stremio/configure',true],
+   ['Jackettio','jackettio.elfhosted.com','/configure',true]
+ ];
+ const root=$('.sources',o),field=$('textarea',o);
+ const key='saglayici.'+(tv?'tv':'movie');
+ const defaults=presets.slice(0,3).map(address);
+ function address([name,host]){return host?'https://'+host+'/manifest.json':name}
+ const saved=get(key,get('saglayici',defaults));
+ const current=new Set(saved);
+ if(!get(key+'.v2',false)&&saved.length)current.add(defaults[2]);
+ const extra=[...current].filter(s=>!presets.some(p=>address(p)===s));
+ field.value=extra.join('\n');
+ const lines=[];
+ for(const p of presets){
+   const [name,host,config,required]=p;
+   const row=document.createElement('div');
+   row.innerHTML=`<label><input type="checkbox">${name}</label>${config?'<button>Kur ↗</button><button>Yapıştır</button>':''}<small></small>`;
+   root.append(row);
+   const box=$('input',row),note=$('small',row);
+   const reset=()=>{
+     const custom=providerSession.has(name);
+     box.disabled=!!required&&!custom;
+     box.checked=custom||(!required&&current.has(address(p)));
+     note.textContent=custom?'Özel bağlantı · Bu oturum':required?'Kurulum gerekli':'';
+     if(config)$$('button',row)[1].textContent=custom?'Kaldır':'Yapıştır';
+   };
+   if(config){
+     const [setup,paste]=$$('button',row);
+     setup.onclick=()=>A?.ac('https://'+host+config);
+     paste.onclick=()=>{
+       if(providerSession.delete(name))return reset();
+       try{
+         const value=(A?.pano()||'').trim().replace(/^stremio:\/\//i,'https://');
+         const u=new URL(Tarama.adres(value));
+         if(u.host!==host||u.pathname==='/')throw Error();
+         providerSession.set(name,value);
+         reset();
+       }catch{note.textContent='Bu servisin özel manifest.json adresini kopyala.'}
+     };
+   }
+   reset();
+   lines.push({name,box,note,url:address(p)});
+ }
+ return ()=>{
+   const active=lines.filter(l=>l.box.checked);
+   const extra=field.value.split('\n').map(s=>s.trim()).filter(Boolean);
+   extra.forEach(Tarama.adres);
+   if(extra.includes(tv?'YTS':'EZTV'))throw Error();
+   put(key,[...active.filter(l=>!providerSession.has(l.name)).map(l=>l.url),...extra.filter(s=>!s.includes('/')||new URL(s).pathname==='/manifest.json')]);
+   put(key+'.v2',true);
+   const urls=[...new Set([...active.map(l=>providerSession.get(l.name)||l.url),...extra])];
+   const names=urls.map(url=>active.find(l=>(providerSession.get(l.name)||l.url)===url)?.name||new URL(Tarama.adres(url)).host);
+   return {urls,names};
+ };
+}
+function torrentAc(x){
+ const tv=x.t==='tv';
+ const o=acS(`<div class="st2"><button data-ge aria-label="Geri">${I('geri')}</button><h2> Torrent taraması</h2></div>
+ <div class="trm"><h2>${E(x.n)} · ${E(x.y)}</h2>
+ ${tv?'<label>Sezon <input type="number" min="0" value="1"></label> <label>Bölüm <input type="number" min="1" value="1"></label>':''}
+ <details><summary>Sağlayıcılar</summary>
+ <div class="sources"></div>
+ <p>Kur ile servisi aç. Manifest adresini kopyalayıp ilgili satıra yapıştır. Özel adresler yalnızca bu oturumda kullanılır. Servisler IMDb kodunu alır. Sine, Real-Debrid anahtarını otomatik paylaşmaz. Üçüncü taraflara verdiğin anahtarlar onların erişimine açılır.</p>
+ <p>Jackettio herkese açık sunucusu 1 Ocak 2027 için kapanış duyurdu. Ek HTTPS adreslerini alt alta gir.</p>
+ <textarea rows="5" spellcheck="false" aria-label="Sağlayıcı adresleri" placeholder="https://example.org/manifest.json"></textarea></details>
+ <button class="B">Taramayı başlat</button>
+ <p>Doğrudan bağlantılar sağlayıcı üzerinden açılır. Diğer sonuçlarda torrent Real-Debrid hesabına eklenir. Hazır olması zaman alabilir. Geri dönmek hesaptaki işlemi silmez. <button data-rd>Hesabı yönet ↗</button></p>
+ <select aria-label="Kalite"><option value="0">Tüm çözünürlükler</option><option value="2160">4K</option><option value="1080">1080p</option><option value="720">720p</option></select>
+ <p role="status"></p><div class="bul"></div></div>`);
+ const status=$('[role=status]',o), list=$('.bul',o);
+ const sources=providerMenu(o,tv);
+ let active;
+ const observer=new MutationObserver(()=>{if(!o.classList.contains('on')){active?.abort();observer.disconnect()}});
+ observer.observe(o,{attributes:true,attributeFilter:['class']});
+ $('.trm .B',o).onclick=async()=>{
+   active?.abort();
+   const run=active=new AbortController();
+   list.replaceChildren();
+   let urls,names;
+   try{({urls,names}=sources())}catch{return status.textContent='Sağlayıcı adreslerini kontrol et.'}
+   $('select',o).onchange=null;
+   if(!urls.length){$('details',o).open=true;return status.textContent='Önce bir sağlayıcı ekle.'}
+   const inputs=$$('input[type=number]',o);
+   if(inputs.some(i=>!i.value||!i.validity.valid))return status.textContent='Sezon ve bölüm numarasını kontrol et.';
+   const items=new Map();
+   let limit=40;
+   const episode=tv?inputs.map(i=>Number(i.value)):null;
+   const suffix=inputs.map(i=>':'+Number(i.value)).join('');
+   status.textContent='IMDb kodu aranıyor…';
+   try{
+     const {imdb_id:id}=x.imdb?{imdb_id:x.imdb}:await T(`/${x.t}/${x.id}/external_ids`);
+     if(run.signal.aborted)return;
+     if(!/^tt\d+$/.test(id))return status.textContent='IMDb kodu bulunamadı.';
+     status.textContent='Sağlayıcılar taranıyor…';
+     await Tarama.tara(urls,`stream/${tv?'series':'movie'}/${id}${suffix}.json`,run.signal,(rows,n,failed,stats)=>{
+       status.textContent=`${n}/${urls.length} tamamlandı · ${rows.length} alternatif`+
+         ' · '+stats.map((v,i)=>names[i]+' '+(v??'…')).join(' / ');
+
+       const quality=$('select',o);
+       quality.onchange=()=>{limit=40;render()};
+       function render(){
+       const filtered=rows.filter(r=>!Number(quality.value)||r.quality===Number(quality.value));
+       list.replaceChildren(...filtered.slice(0,limit).map(r=>{
+         const b=document.createElement('button');
+         if(r.direct){
+           b.innerHTML=`<strong>${E(r.title)}</strong><small>${E([...r.hosts][0])} · Doğrudan oynat</small>`;
+           b.onclick=()=>oynat({...x,temporary:true},true,r.direct);
+           return b;
+         }
+         b.innerHTML=`<strong>${E(r.title)}</strong><small>${E([...r.hosts].join(' · '))} · ${r.hash.slice(0,8)}${r.file!==''?' · Dosya '+r.file:''} · Real-Debrid ile oynat</small>`;
+         const id=r.hash+':'+r.file;
+         if(!items.has(id))items.set(id,{hash:r.hash,episode,filename:r.filename});
+         b.onclick=()=>rdPlay({...x,n:x.n+(tv?' S'+episode[0]+'E'+episode[1]:'')},items.get(id));
+         return b;
+       }));
+       if(!filtered.length)list.textContent='Bu seçimde sonuç yok.';
+       if(filtered.length>limit){
+         const more=document.createElement('button');
+         more.textContent='Daha fazla göster · '+(filtered.length-limit);
+         more.onclick=()=>{limit+=40;render()};
+         list.append(more);
+       }
+       }
+       render();
+     });
+   }catch{if(!run.signal.aborted)status.textContent='Tarama tamamlanamadı. Tekrar dene.'}
+ };
+}
 function eklentide(id,q){kapa();bekA={q,t:Date.now()};const a=ekl.find(x=>x.addonid===id);klasorAc(`plugin://${id}/`,duz(a?.name)||id);toast('Eklentide Ara’ya dokun, ad kendiliğinden yazılır')}
 
 /* ---------- oynatıcı ---------- */
@@ -111,7 +309,7 @@ S.durum=()=>({M:M&&{...M,x:M.x?.n},tamE,hat,ust:ust.length});
 /* Kodi'nin görüntüsü saydam bırakılan kutunun arkasına oturur */
 function yer(){if(!A)return;document.body.classList.toggle('yan2',innerWidth>innerHeight);const e=M?.mini?$('#mini .h'):PL.classList.contains('on')?SAH:null;if(PL.classList.contains('on')&&!tamE)SAH.style.height=clamp(innerWidth/ORN(),innerWidth/2.4,innerHeight*.56)+'px';if(!e)return;const r=e.getBoundingClientRect();let w=r.width,h=r.height;const o=ORN();if(w/h>o)w=h*o;else h=w/o;A.kutu(r.left+(r.width-w)/2,r.top+(r.height-h)/2,w,h,o)}
 addEventListener('resize',()=>{yer();setTimeout(yer,250)});
-function oynat(x,bas){const h=Z.hist[x.k];kapa();baslat(x,!bas&&h&&h.c>60&&h.c/h.d<.94?h.c:0);K('Player.Open',{item:{file:x.k}},180000).catch(e=>{if(M?.ac){durdur();toast(e.message==='sure'?'Kaynak yanıt vermedi':'Bu kaynak açılamadı')}})}
+function oynat(x,bas,url){if(x.rd&&!url)return rdPlay(x,{link:x.rd},bas);const h=Z.hist[x.k];kapa();baslat(x,!bas&&h&&h.c>60&&h.c/h.d<.94?h.c:0);K('Player.Open',{item:{file:url||x.k}},180000).catch(e=>{if(M?.ac){durdur();toast(e.message==='sure'?'Kaynak yanıt vermedi':'Bu kaynak açılamadı')}})}
 function baslat(x,c){M={x,c:0,d:0,on:true,ac:true,git:c,mini:0,w:0};goster();$('#kap').classList.remove('yok');$('#kap b').textContent='Açılıyor';const g=x.b||x.l||x.p;$('#kap img')?.remove();if(g){const i=new Image;i.onload=()=>i.classList.add('on');i.src=g;$('#kap').prepend(i)}bilgiC()}
 function goster(){M.mini=0;$('#mini').classList.remove('on');document.body.classList.add('film-acik');PL.className='on '+(tamE?'yan':'dik');yer();ui(1);ciz()}
 function bilgiC(){const x=M.x;$('.pt b').textContent=x.B&&x.dz?x.dz:x.h||x.n;$('.pt small').textContent=x.B?`S${x.S} B${x.B}  ${x.h||''}`:x.y||'';$('#mini b').textContent=ad(x);
@@ -121,7 +319,7 @@ function kucult(){if(tamE)tam(false);if(!M)return;M.mini=1;PL.classList.remove('
 function kapat(){if(!M)return;kayit(1);M=null;clearInterval(pol);if(tamE)tam(false);PL.classList.remove('on','lock','lu');document.body.classList.remove('film-acik');$('#mini').classList.remove('on');A?.isik(-1);devam()}
 const durdur=()=>{K('Player.Stop',{playerid:1}).catch(()=>{});yap('PlayerControl(Stop)');kapat()};
 async function izle(){try{const p=await K('Player.GetProperties',{playerid:1,properties:['time','totaltime','speed','currentsubtitle','subtitleenabled','currentaudiostream','subtitles','audiostreams']},8000);if(!M)return;const s=t=>t.hours*3600+t.minutes*60+t.seconds+t.milliseconds/1000;const c=s(p.time);if(M.on&&c>M.c)M.w+=Math.min(3,c-M.c);M.c=c;M.d=s(p.totaltime);M.on=p.speed!==0;M.pr=p;if(M.ac&&c>.05){M.ac=false;$('#kap').classList.add('yok')}const l=await K('XBMC.GetInfoLabels',{labels:['VideoPlayer.VideoAspect','Player.SubtitleDelay','VideoPlayer.VideoResolution']},8000);if(!M)return;const a=parseFloat(l['VideoPlayer.VideoAspect']);if(a>.4&&Math.abs(a-(M.ar||0))>.01){M.ar=a;yer()}M.gc=parseFloat((l['Player.SubtitleDelay']||'0').replace(',','.'))||0;M.co=l['VideoPlayer.VideoResolution'];ciz();if(Date.now()-(M.ks||0)>5000){M.ks=Date.now();kayit()}}catch{}}
-function kayit(son){if(!M||!M.d||M.d<120||M.c<5)return;const k=M.x.k,h=Z.hist[k]||{w:0};if(M.x.dz&&M.x.B)for(const q in Z.hist)if(q!==k&&Z.hist[q].x.dz===M.x.dz)delete Z.hist[q];Z.hist[k]={x:M.x,c:M.c,d:M.d,a:Date.now(),w:(h.w||0)+M.w};M.w=0;const l=Object.entries(Z.hist).sort((a,b)=>b[1].a-a[1].a);if(l.length>80)Z.hist=Object.fromEntries(l.slice(0,80));save()}
+function kayit(son){if(!M||M.x.temporary||!M.d||M.d<120||M.c<5)return;const k=M.x.k,h=Z.hist[k]||{w:0};if(M.x.dz&&M.x.B)for(const q in Z.hist)if(q!==k&&Z.hist[q].x.dz===M.x.dz)delete Z.hist[q];Z.hist[k]={x:M.x,c:M.c,d:M.d,a:Date.now(),w:(h.w||0)+M.w};M.w=0;const l=Object.entries(Z.hist).sort((a,b)=>b[1].a-a[1].a);if(l.length>80)Z.hist=Object.fromEntries(l.slice(0,80));save()}
 function ciz(){if(!M)return;PL.classList.toggle('acl',!!M.ac);const t=M.sur??M.c;$('.tl').style.setProperty('--t',M.d?clamp(t/M.d,0,1):0);$('.pb>span').textContent=`${hm(t)} / ${hm(M.d)}`;const o=I(M.on?'dur':'oyn');if(M.sm!==o){M.sm=o;$('#pb').innerHTML=o;$('#mini button').innerHTML=o}$('#mini small').textContent=M.ac?'Açılıyor':`${hm(M.c)} / ${hm(M.d)}`;$('#mini>s').style.width=(M.d?M.c/M.d*100:0)+'%';const g=$('#gc');if(g)g.textContent=gcY();$$('.gcs').forEach(e=>e.textContent=gcY());const c=$('#co');if(c)c.textContent=M.co?(/^\d+$/.test(M.co)?M.co+'p':M.co):''}
 const gcY=()=>(M.gc>.04?'+':M.gc<-.04?'−':'')+tr1(Math.abs(M.gc||0))+' sn';
 const sar=t=>{t=clamp(t,0,Math.max(0,M.d-1));M.c=t;ciz();K('Player.Seek',{playerid:1,value:{time:{hours:t/3600|0,minutes:t%3600/60|0,seconds:t%60|0,milliseconds:0}}}).catch(()=>{})};
@@ -166,7 +364,7 @@ function pencere(x){if(kodiE){const yk=x.d===10103||x.d===10109;if(yk&&!soruA){s
 $('#dg').onclick=e=>{const b=e.target.closest('button');if(!b){if(e.target.id==='dg')dgKapat();return}if(b.type==='submit'&&b.closest('form'))return;const x=DG;if('dk'in b.dataset)return dgKapat();if(!x)return;dgG(null);if('se'in b.dataset){if(x.d===10106)sine({tikla:+b.dataset.se});else{sine({sec:[x.c,+b.dataset.se]});if(x.coklu)sine({is:'durum'})}}else if('ti'in b.dataset)sine({tikla:+b.dataset.ti})};
 
 /* ---------- tıklamalar ---------- */
-document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.closest('#dg'))return;const d=b.dataset,x=k=>reg.get(k);if('ge'in d)return geri();if(b.id==='tara')return aramaAc();if(d.v)return gitS(d.v);if(d.d)return kapa(),dokun(x(d.d));if(d.l)return liste(x(d.l));if(d.oy)return oynat(x(d.oy));if(d.bas)return oynat(x(d.bas),1);if('kl'in d)return klasorAc(d.kl,d.n);if(d.fo)return oynat({k:d.fo,n:b.innerText,h:b.innerText,oy:1});if('yok'in d)return toast('Bu favori yalnızca Kodi’de açılır');if(d.ks){ks=d.ks;return kes()}if(d.tu)return turAc(d.tu,d.n);if(d.ka)return kaynakta(d.ka);if(d.ke)return eklentide(d.ke,d.q);if('y'in d)return d.y?A?.ac('https://www.youtube.com/watch?v='+d.y):toast('Fragman bulunamadı');
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.closest('#dg'))return;const d=b.dataset,x=k=>reg.get(k);if('ge'in d)return geri();if(b.id==='tara')return aramaAc();if(d.v)return gitS(d.v);if(d.d)return kapa(),dokun(x(d.d));if(d.l)return liste(x(d.l));if(d.oy)return oynat(x(d.oy));if(d.bas)return oynat(x(d.bas),1);if('kl'in d)return klasorAc(d.kl,d.n);if(d.fo)return oynat({k:d.fo,n:b.innerText,h:b.innerText,oy:1});if('yok'in d)return toast('Bu favori yalnızca Kodi’de açılır');if(d.ks){ks=d.ks;return kes()}if(d.tu)return turAc(d.tu,d.n);if('rd'in d)return rdAccount();if(d.torrent)return torrentAc(x(d.torrent));if(d.ka)return kaynakta(d.ka);if(d.ke)return eklentide(d.ke,d.q);if('y'in d)return d.y?A?.ac('https://www.youtube.com/watch?v='+d.y):toast('Fragman bulunamadı');
  if(d.dl)return M&&gecik(d.dl);if(d.m)return menu(d.m);if(d.su){const i=+d.su;K('Player.SetSubtitle',i<0?{playerid:1,subtitle:'off'}:{playerid:1,subtitle:i,enable:true}).then(izle).catch(()=>{});return kapa()}if(d.au){K('Player.SetAudioStream',{playerid:1,stream:+d.au}).then(izle).catch(()=>{});return kapa()}if(d.b)return yap(d.b);if(d.ko)return kapa(),kodiAc([d.ko]);
  if(d.pk){const i=+d.pk;const[p]=Z.pin.splice(i,1);if(d.i==='y')Z.pin.splice(Math.max(0,i-1),0,p);save();ana();return Z.pin.length?ayar('satir'):(kapa(),pro())}if(d.z)return ayar(d.z)});
 function ayar(z){if(z==='kur')return kapa(),kodiAc(['ActivateWindow(AddonBrowser)']);if(z==='kodi')return kodiAc(['ActivateWindow(home)']);if(z==='oynat')return kodiAc(['ActivateWindow(PlayerSettings)']);if(z==='cik')return sheet(`<h2>Sine kapansın mı?</h2><div style="padding:8px 20px;display:grid;gap:10px"><button class="B" data-b="Quit">Kapat</button></div>`);

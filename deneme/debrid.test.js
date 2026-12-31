@@ -1,0 +1,48 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const rd=require('../web/debrid');
+const scanner=require('../web/tarama');
+const files=['show.S01E10.mkv','show.S01E01.mkv','sub.S01E01.srt'].map((path,id)=>({id:id+1,path,selected:1}));
+const opts={check(){},show(){},delay:async()=>{},choose(){throw Error('unexpected selection')}};
+test('episode match and link order',async()=>{
+ const calls=[],item={hash:'a'.repeat(40),episode:[1,1]};
+ const states=[{status:'waiting_files_selection',files},{status:'downloading'},{status:'downloaded',files,links:['a','b','c']}];
+ const url=await rd.resolve(item,{...opts,request:async(op,arg,file)=>{
+   calls.push([op,arg,file]);
+   if(op==='add')return {id:'x'};
+   if(op==='info')return states.shift();
+   if(op==='open')return {download:'https://example.org/video'};
+ }});
+ assert.equal(url,'https://example.org/video');
+ assert.equal(item.link,'b');
+ assert.deepEqual(calls[2],['select','x',2]);
+});
+test('ambiguous episode prompts user, cancelled operation never selects',async()=>{
+ let stopped=false;
+ await assert.rejects(rd.resolve({id:'x',episode:[3,1]},{...opts,
+   check(){if(stopped)throw Error('cancel')},
+   choose(v){stopped=true;return v[0]},
+   request:async op=>{assert.equal(op,'info');return {status:'waiting_files_selection',files}}
+ }),/cancel/);
+});
+test('reject unsafe playback URLs and failed torrents',async()=>{
+ await assert.rejects(rd.resolve({link:'b'},{...opts,request:async()=>({download:'file:///tmp/x'})}));
+ await assert.rejects(rd.resolve({id:'x'},{...opts,request:async()=>({status:'dead'})}));
+});
+test('YTS ignores unrelated IDs and merges indexed sources',async()=>{
+ const hash='b'.repeat(40);
+ global.fetch=async url=>({ok:true,json:async()=>url.includes('accel.li')?{status:'ok',data:{movies:[
+  {imdb_code:'tt123',torrents:[{hash}]},{imdb_code:'tt987',torrents:[{hash:'a'.repeat(40)}]}
+ ]}}:{streams:[{fileIdx:0,infoHash:hash}]}});
+ let result;
+ await scanner.tara(['YTS','https://one.test/manifest.json'],'stream/movie/tt123.json',new AbortController().signal,r=>result=r);
+ assert.equal(result.length,1);
+ assert.equal(result[0].hosts.size,2);
+});
+test('EZTV filters seasons and paginates',async()=>{
+ global.fetch=async url=>({ok:true,json:async()=>({imdb_id:'123',torrents_count:101,torrents:[
+  {hash:'a'.repeat(40),season:1,episode:url.includes('page=2')?1:10,imdb_id:123,filename:'correct.mkv'}
+ ]})});
+ let result;
+ await scanner.tara(['EZTV'],'stream/series/tt0123:1:1.json',new AbortController().signal,r=>result=r);
+ assert.equal(result[0].filename,'correct.mkv');
+});

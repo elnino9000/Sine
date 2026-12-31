@@ -43,6 +43,7 @@ public class Ekran {
     @SuppressLint("StaticFieldLeak") private static Ekran tek;
 
     private final Activity a;
+    private final Debrid debrid;
     private Dialog pencere, donus;
     private WebView web;
     private Hat hat;
@@ -59,6 +60,7 @@ public class Ekran {
         if (e == null) return;
         if (e.hat != null) e.hat.kapat();
         try { if (e.soru != null) e.soru.dismiss(); if (e.donus != null) e.donus.dismiss(); if (e.pencere != null) e.pencere.dismiss(); } catch (Exception x) { /* ekran zaten gitti */ }
+        e.debrid.close();
         if (e.web != null) e.web.destroy();
     }
     static void dondu() { if (tek != null) { tek.js("S.dondu&&S.dondu()"); tek.cubuklar(); } }
@@ -71,6 +73,7 @@ public class Ekran {
 
     private Ekran(Activity a) {
         this.a = a;
+        debrid = new Debrid(a, this::js);
         Point p = new Point();
         if (Build.VERSION.SDK_INT >= 30) {
             Rect r = a.getWindowManager().getMaximumWindowMetrics().getBounds();
@@ -143,6 +146,7 @@ public class Ekran {
         s.setTextZoom(100);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         s.setMediaPlaybackRequiresUserGesture(false);
+        web.addJavascriptInterface(debrid, "RD");
         web.addJavascriptInterface(new Kopru(), "Android");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) { disari(r.getUrl().toString()); return true; }
@@ -157,7 +161,7 @@ public class Ekran {
         web.loadUrl("file:///android_asset/sine/index.html");
         pencere.show();
         cubuklar();
-        hat = new Hat(new Hat.Dinleyici() {
+        hat = new Hat(a.getPackageName(), new Hat.Dinleyici() {
             @Override public void geldi(String j) { js("S.al(" + JSONObject.quote(j) + ")"); }
             @Override public void durum(boolean b) { js("S.bagli(" + b + ")"); }
         });
