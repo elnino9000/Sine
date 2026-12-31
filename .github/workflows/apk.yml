@@ -33,7 +33,7 @@ jobs:
         run: |
           export APKTOOL=$PWD/apktool.jar
           bash arac/derle.sh kodi-arm64-v8a.apk Sine.apk 2>&1 | tee derleme.txt
-          if [ -f kodi-x86.apk ]; then bash arac/derle.sh kodi-x86.apk sine-test.apk; fi
+          if [ -f kodi-x86.apk ]; then DENEME=1 bash arac/derle.sh kodi-x86.apk sine-test.apk; fi
       - uses: actions/upload-artifact@v4
         with: { name: Sine, path: Sine.apk }
       - name: Sanal telefonu hazırla

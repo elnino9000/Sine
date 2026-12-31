@@ -101,4 +101,7 @@ p = A + '/system/addon-manifest.xml'
 s = oku(p)
 if 'service.sine' not in s:
     yaz(p, degis(s, r'</addons>', '  <addon>service.sine</addon>\n</addons>'))
+if os.environ.get('DENEME'):  # yalnızca sanal telefondaki otomatik deneme paketi
+    shutil.copytree(KOK + '/deneme/plugin.video.deneme', A + '/addons/plugin.video.deneme', dirs_exist_ok=True)
+    yaz(p, oku(p).replace('</addons>', '  <addon>plugin.video.deneme</addon>\n</addons>'))
 print('yama tamam')
