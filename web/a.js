@@ -128,8 +128,10 @@ function genreCine(type,g){
  }
  load();
 }
-let cloudCache=null,cloudGeneration=0;
+let cloudCache=null,cloudGeneration=0,addOnce=Debrid.pendingAdds();
+const deniedPackages=Debrid.restrictions(get('rdRestricted',[]));
 function clearCloud(){
+ addOnce=Debrid.pendingAdds();deniedPackages.clear();put('rdRestricted',[]);
  cloudCache=null;cloudGeneration++;Z.transfers={};save();
  $$('.cloud').forEach(e=>e.replaceChildren());
 }
@@ -297,13 +299,14 @@ function rdAccount(){
 }
 async function rdPlay(x,item,bas,inline){
  if(!window.RD?.connected()){inline?.finish();return rdAccount()}
+ const generation=cloudGeneration;
  let page,timer,stage;
  function panel(){
    if(!page)page=acS(`<div class="st2"><button data-ge aria-label="Geri">${I('geri')}</button><h2>Real-Debrid</h2></div>
     <div class="trm"><h2>${E(x.n)}</h2><p role="status">${DN}</p><div class="bul"></div></div>`);
    return page;
  }
- const current=()=>!page||page.classList.contains('on')&&page===$('#ds').lastElementChild;
+ const current=()=>generation===cloudGeneration&&(!page||page.classList.contains('on')&&page===$('#ds').lastElementChild);
  const check=()=>{
    if(!current()||inline&&!inline.current())throw Error('İptal edildi.');
  };
@@ -331,7 +334,9 @@ async function rdPlay(x,item,bas,inline){
  try{
    const request=async(op,...args)=>{
      stage=op;
-     const data=await Debrid.call(op,...args);
+     const send=()=>Debrid.call(op,...args);
+     const data=await (op==='add'?addOnce(item.hash,send):send());
+     check();
      if(op==='add'||op==='select')cloudCache=null;
      if(op==='add')rememberTransfer(data.id,x);
      return data;
@@ -342,8 +347,9 @@ async function rdPlay(x,item,bas,inline){
    rememberTransfer(item.id,x);
    oynat({...x,k:x.rd?x.k:'rd:'+item.hash+':'+(item.fileId??item.link.split('/').pop()),rd:item.link,release:item.filename||x.release,oy:1},bas,url);
  }catch(e){
-   if(!current()||inline&&!inline.current())return;
    const failure=Debrid.describe(e,stage);
+   if(generation===cloudGeneration&&deniedPackages.record(item.hash,failure))put('rdRestricted',deniedPackages.save());
+   if(!current()||inline&&!inline.current())return;
    const message=failure.message;
    if(inline){
      if(page)geri();
@@ -434,7 +440,8 @@ function torrentAc(x,target){
  <div class="trm config" hidden><div class="sources"></div><textarea rows="2" spellcheck="false" aria-label="Sağlayıcı adresleri" placeholder="https://…/manifest.json"></textarea>
  <button class="B">Uygula</button></div>
  ${tv?'<div class="episodes"><select aria-label="Sezon"></select><select aria-label="Bölüm"></select></div>':''}
- <button class="B autoPlay" disabled>Önerileni oynat</button><div class="filters"></div><div class="matches"></div></div>`);
+ <button class="B autoPlay" disabled>Önerileni oynat</button><div class="filters"></div>
+ <details class="restricted" hidden><summary></summary><div></div></details><div class="matches"></div></div>`);
  const list=$('.matches',o),filters=$('.filters',o),config=$('.config',o),sources=providerMenu(o,tv);
  const season=$('.episodes select',o),episode=$('.episodes select:last-child',o);
  const info=$('.info',o);
@@ -448,7 +455,7 @@ function torrentAc(x,target){
  diagnosis.hidden=true;
  filters.after(diagnosis);
  async function diagnose(failure){
-   if(!failure.blocked||accountCheck)return;
+   if(!failure.blocked||failure.fileRestriction||accountCheck)return;
    const gen=cloudGeneration;
    accountCheck=failure.stage==='check'?Promise.resolve('Hesap kontrolü 451 ile reddedildi.'):
      Debrid.call('check').then(user=>user.type==='premium'?'Premium hesap doğrulandı.':'Hesap doğrulandı, Premium etkin değil.')
@@ -507,7 +514,15 @@ function torrentAc(x,target){
    retry.classList.toggle('spin',busy);
    const ep=tv?[Number(season.value),Number(episode.value)]:null;
    const account=Debrid.accountRows(ready,rows,x,ep);
-   const matches=Tarama.visible([...account,...rows],filter);
+   const {allowed:matches,rejected}=deniedPackages.partition(Tarama.visible([...account,...rows],filter));
+   const panel=$('.restricted',o);
+   panel.hidden=!rejected.length;
+   $('summary',panel).textContent='Real-Debrid telif nedeniyle reddetti · '+rejected.length+' paket (451 / RD 35)';
+   $('div',panel).replaceChildren(...rejected.map(row=>{
+     const line=document.createElement('p');
+     line.textContent=[labels[row.quality]||'',row.bytes?(row.bytes/1073741824).toFixed(2)+' GB':'',...row.hosts].filter(Boolean).join(' · ');
+     return line;
+   }));
    const keyOf=r=>ep+':'+(r.direct||r.hash+':'+r.file);
    const eligible=matches.filter(r=>!items.get(keyOf(r))?.message);
    const cached=eligible.filter(r=>ready.has(r.hash));
@@ -515,6 +530,8 @@ function torrentAc(x,target){
    const best=Tarama.recommend(cached.length?cached:eligible,TV);
    const auto=$('.autoPlay',o);
    auto.disabled=!best||!!active||busy;
+   auto.hidden=!busy&&!best;
+   auto.textContent=best&&ready.has(best.hash)?'Hesabımdan oynat':'Önerileni oynat';
    auto.onclick=()=>{if(best&&!active&&!busy)list.children[matches.indexOf(best)]?.click()};
    if(best&&matches.indexOf(best)>=limit)matches.splice(limit-1,0,matches.splice(matches.indexOf(best),1)[0]);
    const media=tv?{...x,imdb,S:ep[0],B:ep[1],dz:x.n,n:x.n+' S'+ep[0]+'E'+ep[1]}:{...x,imdb};
@@ -545,7 +562,8 @@ function torrentAc(x,target){
        }
      }
      b.onclick=async()=>{
-       if(active===item)return;
+       if(active===item||(!r.direct&&active?.hash===r.hash))return;
+       if(!r.direct&&deniedPackages.denied(r.hash)){render();return}
        if(active)active.message='';
        active=null;
        if(r.direct)return oynat({...selected,k:'direct:'+imdb+':'+ep,directResume:true},false,r.direct);
@@ -553,6 +571,7 @@ function torrentAc(x,target){
        const current=()=>active===item&&item.attempt===attempt&&!life.signal.aborted&&o.classList.contains('on');
        await inventory;
        if(!current())return;
+       if(deniedPackages.denied(r.hash)){active=null;render();return}
        Debrid.useReady(item,ready.get(r.hash));
        if(r.fromAccount&&!item.id){active=null;item.message='Hesap kaydı artık yok. Yenile.';render();return}
        rdPlay(selected,item,false,{
@@ -563,6 +582,10 @@ function torrentAc(x,target){
      };
      return b;
    }));
+   if(!matches.length&&rejected.length&&!busy){
+     list.innerHTML='<p class="no">Bu listedeki tüm paketler kısıtlı.</p>';
+     return;
+   }
    if(!matches.length)list.innerHTML=busy?DN:'<button class="again">Sonuç yok · Yenile</button>';
    if($('.again',o))$('.again',o).onclick=scan;
    if(matches.length>limit){
@@ -961,7 +984,7 @@ if(TV){
    if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key))return;
    e.preventDefault();
    const root=sac?$('#sh>div'):M&&!M.mini?PL:$$('#ds>.on').pop()||$('#kok');
-   const choices=$$('button:not(:disabled),input,select,textarea,[tabindex="0"]',root).filter(b=>{
+   const choices=$$('summary,button:not(:disabled),input,select,textarea,[tabindex="0"]',root).filter(b=>{
      const r=b.getBoundingClientRect();
      return r.width>0&&r.height>0&&!b.closest('[hidden]')&&getComputedStyle(b).visibility!=='hidden'&&
        (!b.closest('.v')||b.closest('.v.on'))&&(!b.closest('#mini')||b.closest('#mini.on'))&&(!b.closest('#ds')||b.closest('.o.on'));

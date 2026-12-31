@@ -114,14 +114,59 @@ const Debrid = (()=>{
     item.reused=true;
   }
 
+  // A rejection of addMagnet is scoped to the entire torrent. Account,
+  // download-link and transient errors must never poison other file choices.
+  function restrictions(saved=[],now=()=>Date.now()){
+    const known=new Map(),ttl=24*60*60*1000;
+    const valid=h=>typeof h==='string'&&/^[a-f0-9]{40}$/i.test(h);
+    if(Array.isArray(saved))for(const pair of saved.slice(-500)){
+      if(Array.isArray(pair)&&valid(pair[0])&&Number.isFinite(pair[1])&&pair[1]>now()&&pair[1]<=now()+ttl)
+        known.set(pair[0].toLowerCase(),pair[1]);
+    }
+    function denied(hash){
+      if(!valid(hash))return false;
+      const key=hash.toLowerCase();
+      if(known.get(key)>now())return true;
+      known.delete(key);
+      return false;
+    }
+    function record(hash,failure){
+      if(!valid(hash)||!failure?.fileRestriction)return false;
+      known.set(hash.toLowerCase(),now()+ttl);
+      if(known.size>500)known.delete(known.keys().next().value);
+      return true;
+    }
+    function partition(rows){
+      const allowed=[],rejected=new Map();
+      for(const row of rows){
+        if(row.direct||!denied(row.hash)){allowed.push(row);continue}
+        const key=row.hash.toLowerCase(),copy=rejected.get(key);
+        if(!copy)rejected.set(key,{...row,hosts:new Set(row.hosts)});
+        else for(const host of row.hosts)copy.hosts.add(host);
+      }
+      return {allowed,rejected:[...rejected.values()]};
+    }
+    return {record,denied,partition,save:()=>Array.from(known),clear:()=>known.clear()};
+  }
+  function pendingAdds(){
+    const pending=new Map();
+    return (hash,submit)=>{
+      if(!pending.has(hash)){
+        const work=Promise.resolve().then(submit).finally(()=>pending.delete(hash));
+        pending.set(hash,work);
+      }
+      return pending.get(hash);
+    };
+  }
   function describe(error,operation){
     const stage=error.stage||operation;
     const label={check:'Hesap kontrolü',add:'Kaynak ekleme',info:'Kaynak kontrolü',select:'Dosya seçimi',open:'Bağlantı alma'}[stage]||'Oynatma';
     const blocked=error.status===451||/HTTP 451\b/.test(error.message);
     const code=Number.isInteger(error.serviceCode)?' · RD '+error.serviceCode:'';
     const message=blocked?(error.reason==='infringing_file'?'Real-Debrid dosyayı telif nedeniyle reddetti (451)':'Yasal nedenlerle erişilemiyor (451)'):error.message;
-    return {stage,blocked,message:label+' · '+message+code};
+    const fileRestriction=stage==='add'&&blocked&&(error.reason==='infringing_file'||error.serviceCode===35);
+    return {stage,blocked,fileRestriction,message:label+' · '+message+code};
   }
-  return {call,resolve,candidates,describe,useReady,accountRows};
+  return {call,resolve,candidates,describe,useReady,accountRows,restrictions,pendingAdds};
 })();
 if(typeof module!=='undefined')module.exports=Debrid;

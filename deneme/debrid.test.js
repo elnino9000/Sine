@@ -121,3 +121,40 @@ test('Hazır pakette farklı bölüm varsa açma ve ekleme yapma',async()=>{
  }}),/seçili bölüm hazır değil/);
  assert.deepEqual(calls,['info']);
 });
+test('RD 35 paket genelinde uygulanır, aynı paketin farklı dosyaları yeniden önerilmez',()=>{
+ const hash='a'.repeat(40),other='b'.repeat(40),cache=rd.restrictions();
+ const rows=[{hash,file:1,hosts:['one']},{hash,file:2,hosts:['two']},{hash:other,file:1},{direct:'https://example.org/movie'}];
+ assert.equal(cache.record(hash,rd.describe({status:451,serviceCode:35},'add')),true);
+ const {allowed,rejected}=cache.partition(rows);
+ assert.deepEqual(allowed,rows.slice(2));
+ assert.equal(rejected.length,1);
+ assert.deepEqual([...rejected[0].hosts],['one','two']);
+ assert.equal(rd.restrictions(cache.save()).denied(hash.toUpperCase()),true);
+});
+test('Hesap kontrolü, bağlantı, ağ ve belirsiz 451 paket reddi oluşturmaz',()=>{
+ const hash='a'.repeat(40),cache=rd.restrictions();
+ for(const stage of ['check','open','info','select'])
+   assert.equal(cache.record(hash,rd.describe({status:451,reason:'infringing_file',stage},'add')),false);
+ for(const status of [401,403,429,451,500])
+   assert.equal(cache.record(hash,rd.describe({status,message:'HTTP '+status},'add')),false);
+ assert.equal(cache.denied(hash),false);
+});
+test('Paket reddi 24 saat sonra veya oturum silindiğinde temizlenir',()=>{
+ let now=0;
+ const hash='a'.repeat(40),cache=rd.restrictions([],()=>now);
+ cache.record(hash,{fileRestriction:true});
+ now=86400000;
+ assert.equal(cache.denied(hash),false);
+ cache.record(hash,{fileRestriction:true});
+ cache.clear();
+ assert.deepEqual(cache.save(),[]);
+});
+test('Aynı pakete eşzamanlı iki dokunuş tek işlem başlatır',async()=>{
+ const add=rd.pendingAdds();
+ let n=0;
+ const submit=async()=>{n++;throw Error('HTTP 451')};
+ const replies=await Promise.allSettled([add('same',submit),add('same',submit)]);
+ assert.equal(n,1);
+ assert.ok(replies.every(r=>r.status==='rejected'));
+ assert.equal(await add('different',async()=>'ok'),'ok');
+});

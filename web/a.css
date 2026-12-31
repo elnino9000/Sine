@@ -182,3 +182,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:none}
 .tv #sh>div{max-height:85vh;overflow:auto}
 .rdDiagnosis:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;line-height:1.45;padding:12px 6px}
 .rdDiagnosis button{flex-shrink:0}
+.autoPlay[hidden],.restricted[hidden]{display:none}
+.restricted{margin:6px 0 14px;padding:12px 14px;border:1px solid #49393d;border-radius:14px;color:#ffc8b5;font-size:14px;line-height:1.45}
+.restricted summary{cursor:pointer}
+.restricted p{margin:9px 0 0;color:#bfbcc6;overflow-wrap:anywhere}
