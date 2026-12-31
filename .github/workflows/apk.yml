@@ -5,6 +5,7 @@ on:
 permissions: { contents: write }
 concurrency: { group: apk, cancel-in-progress: true }
 
+# GitHub run numbers count failed builds too. Publish the next patch of the latest release.
 jobs:
   derle:
     runs-on: ubuntu-latest
@@ -24,6 +25,12 @@ jobs:
             keytool -genkeypair -keystore $D/sine.jks -storepass:file $D/sifre -keypass:file $D/sifre -alias sine -keyalg RSA -keysize 2048 -validity 12000 -dname CN=Sine
           fi
           echo "::add-mask::$(cat $D/sifre)"; echo "IMZA_DOSYA=$D/sine.jks" >> $GITHUB_ENV; echo "IMZA_SIFRE=$(cat $D/sifre)" >> $GITHUB_ENV
+      - name: Sürümü belirle
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName)
+          [[ "$tag" =~ ^v1\.0\.([0-9]+)$ ]]
+          echo "SINE_VERSION=1.0.$((BASH_REMATCH[1]+1))" >> "$GITHUB_ENV"
       - name: Sine ve libVLC
         run: |
           node --test deneme/*.test.js
@@ -53,4 +60,4 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           [ -f basarili ] || { echo "Deneme tamamlanmadı, yayımlanmadı"; exit 1; }
-          gh release create "v1.0.${{ github.run_number }}" Sine.apk --title "Sine 1.0.${{ github.run_number }}" --notes "Android 11+ ARM64. Bağımsız libVLC oynatıcı, kapaklı kaynak listesi, otomatik tarama ve sıralı sezonlar." --latest
+          gh release create "v$SINE_VERSION" Sine.apk --title "Sine $SINE_VERSION" --notes "Android 11+ ARM64. Bağımsız libVLC oynatıcı, kapaklı kaynak listesi, otomatik tarama ve sıralı sezonlar." --latest

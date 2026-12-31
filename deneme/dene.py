@@ -41,9 +41,6 @@ def js(k, bekle=0):
 def basla():
     global ws
     subprocess.run(['adb','install','-r','sine-test.apk'],check=True)
-    subprocess.run(['adb','shell','run-as',P,'mkdir','-p','files'],check=True)
-    with open('film.mp4','rb') as film:
-        subprocess.run(['adb','exec-in','run-as',P,'sh','-c',"'cat > files/film.mp4'"],stdin=film,check=True)
     sh('adb logcat -c')
     sh('adb shell am start -n tv.sine.app/tv.sine.Main')
     son = None

@@ -96,6 +96,12 @@ public final class Main extends Activity {
         boolean local=(getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0
             && url.equals("file://"+getFilesDir()+"/film.mp4");
         if(!local&&!"https".equals(uri.getScheme())){js("S.end("+id+",true)");return;}
+        if(local){
+            try(InputStream in=getAssets().open("film.mp4");OutputStream out=openFileOutput("film.mp4",MODE_PRIVATE)){
+                byte[] chunk=new byte[65536];
+                for(int n;(n=in.read(chunk))!=-1;)out.write(chunk,0,n);
+            }catch(IOException ex){js("S.end("+id+",true)");return;}
+        }
         if(engine==null)engine=new LibVLC(this);
         MediaPlayer p=new MediaPlayer(engine);
         player=p;

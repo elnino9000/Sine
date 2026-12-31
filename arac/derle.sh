@@ -16,13 +16,14 @@ echo "6a15a1f7acd0738a31acce0c7e5eb6f5f340b62e6b64d8f83df547da56a44b47  $VLC" | 
 mkdir -p "$TEMP"/{assets/sine,res/drawable-nodpi,classes,dex,lib}
 cp "$ROOT"/web/* "$TEMP/assets/sine/"
 if [[ -n "${DENEME:-}" ]]; then
+  cp film.mp4 "$TEMP/assets/film.mp4"
   sed -i '/^ana();$/a S.test=()=>oynat({k:"sample",n:"Sine",temporary:true},true,"file:///data/user/0/tv.sine.app/files/film.mp4");' "$TEMP/assets/sine/a.js"
 fi
 cp "$ROOT/arac/simge/xxxhdpi.png" "$TEMP/res/drawable-nodpi/sine.png"
 unzip -q "$VLC" classes.jar "jni/$ABI/*" -d "$TEMP"
 mv "$TEMP/jni/$ABI" "$TEMP/lib/"
 "$BT/aapt2" compile --dir "$TEMP/res" -o "$TEMP/resources.zip"
-"$BT/aapt2" link -I "$AJ" --manifest "$ROOT/arac/AndroidManifest.xml" --min-sdk-version 30 --target-sdk-version 34 --version-code "$((2103000+N))" --version-name "1.0.$N" "${FLAGS[@]}" -A "$TEMP/assets" -o "$TEMP/base.apk" "$TEMP/resources.zip"
+"$BT/aapt2" link -I "$AJ" --manifest "$ROOT/arac/AndroidManifest.xml" --min-sdk-version 30 --target-sdk-version 34 --version-code "$((2103000+N))" --version-name "${SINE_VERSION:-1.0.$N}" "${FLAGS[@]}" -A "$TEMP/assets" -o "$TEMP/base.apk" "$TEMP/resources.zip"
 javac -nowarn --release 11 -classpath "$AJ:$TEMP/classes.jar" -d "$TEMP/classes" "$ROOT"/java/tv/sine/*.java
 "$BT/d8" --lib "$AJ" --min-api 30 --output "$TEMP/dex" "$TEMP/classes.jar" $(find "$TEMP/classes" -name '*.class')
 (cd "$TEMP"; zip -qr base.apk lib; cd dex; zip -q ../base.apk classes*.dex)
