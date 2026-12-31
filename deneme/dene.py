@@ -55,6 +55,7 @@ def basla():
     kim = sh('adb shell stat -c %%u /data/data/%s' % P)
     sh('adb shell chown -R %s:ext_data_rw /data/media/0/Android/data/%s/files' % (kim, P))
     sh('adb logcat -c')
+    sh('adb shell settings put secure show_ime_with_hard_keyboard 1')
     sh('adb shell am start -n %s/org.xbmc.kodi.Splash' % P)
     time.sleep(4)
     ekran('acilis')
@@ -80,6 +81,10 @@ def basla():
     yazi('durum', d)
     time.sleep(8)
     ekran('ana')
+
+
+def KL():
+    return 'mInputShown=true' in sh('adb shell dumpsys input_method')
 
 
 SEC = "document.querySelector(%r).click()"
@@ -128,13 +133,24 @@ def gez():
     kaynak()
     js("[...document.querySelectorAll('.o .ls')].find(e=>/^Ara/.test(e.innerText)).click()", 4)
     ekran('klavye')
+    yazi('eklenti arama klavyesi', KL())
     yazi('klavye', js("document.querySelector('#dg').innerText"))
     js("(i=>{i.value='gece';document.querySelector('#dg form').requestSubmit()})(document.querySelector('#dg input'))", 5)
     ekran('arama_sonucu')
     yazi('sonuç', js("document.querySelector('.o:last-child').innerText"))
+    js(SIFIR + SEC % '#tara', 3)
+    ekran('sine_arama')
+    yazi('sine arama klavyesi', KL())
     js(SIFIR + SEC % '[data-v=pro]', 1)
     js(SEC % '[data-z=kodi]', 6)
     ekran('kodi')
+    js("Android.gonder(JSON.stringify({jsonrpc:'2.0',id:'v',method:'JSONRPC.NotifyAll',params:{sender:'sine',message:'sine',data:{b:['ActivateWindow(Videos,plugin://plugin.video.deneme/?ara,return)']}}}))", 6)
+    ekran('kodi_yazi')
+    yazi('kodi ekranı klavyesi', KL())
+    sh('adb shell input text deniz')
+    sh('adb shell input keyevent 66')
+    time.sleep(4)
+    ekran('kodi_sonuc')
     js('S.kodiBitti()', 4)
     ekran('donus')
 

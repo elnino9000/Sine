@@ -58,7 +58,7 @@ public class Ekran {
         tek = null;
         if (e == null) return;
         if (e.hat != null) e.hat.kapat();
-        try { if (e.donus != null) e.donus.dismiss(); if (e.pencere != null) e.pencere.dismiss(); } catch (Exception x) { /* ekran zaten gitti */ }
+        try { if (e.soru != null) e.soru.dismiss(); if (e.donus != null) e.donus.dismiss(); if (e.pencere != null) e.pencere.dismiss(); } catch (Exception x) { /* ekran zaten gitti */ }
         if (e.web != null) e.web.destroy();
     }
     static void dondu() { if (tek != null) { tek.js("S.dondu&&S.dondu()"); tek.cubuklar(); } }
@@ -228,6 +228,32 @@ public class Ekran {
         donus.show();
     }
 
+    private android.view.inputmethod.InputMethodManager imm() { return (android.view.inputmethod.InputMethodManager) a.getSystemService(Context.INPUT_METHOD_SERVICE); }
+
+    private android.app.AlertDialog soru;
+    private void sor(String baslik, String yazi, boolean sayi, boolean gizli) {
+        if (soru != null) soru.dismiss();
+        android.widget.EditText e = new android.widget.EditText(a);
+        e.setSingleLine(true);
+        e.setText(yazi);
+        e.setSelection(e.length());
+        e.setInputType(sayi ? android.text.InputType.TYPE_CLASS_NUMBER : android.text.InputType.TYPE_CLASS_TEXT | (gizli ? android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD : 0));
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        FrameLayout k = new FrameLayout(a);
+        int b = (int) (20 * yo);
+        k.setPadding(b, b / 2, b, 0);
+        k.addView(e);
+        Runnable gonder = () -> { String t = e.getText().toString(); if (soru != null) soru.dismiss(); soru = null; js("S.yazildi(" + JSONObject.quote(t) + ")"); };
+        soru = new android.app.AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(baslik).setView(k)
+                .setPositiveButton("Tamam", (d, w) -> gonder.run()).setNegativeButton("Vazgeç", (d, w) -> { soru = null; js("S.yazildi(null)"); })
+                .setCancelable(false).create();
+        e.setOnEditorActionListener((v, i, ev) -> { gonder.run(); return true; });
+        soru.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        soru.show();
+        e.requestFocus();
+        e.postDelayed(() -> imm().showSoftInput(e, 0), 120);
+    }
+
     private class Kopru {
         @JavascriptInterface public void hazir() { a.runOnUiThread(() -> { hazir = true; js(sonBosluk.isEmpty() ? "0" : sonBosluk); }); }
         @JavascriptInterface public void gonder(String j) { hat.gonder(j); }
@@ -248,6 +274,13 @@ public class Ekran {
                 return c == null || c.getItemCount() == 0 ? "" : String.valueOf(c.getItemAt(0).coerceToText(a));
             } catch (Exception e) { return ""; }
         }
+        /** Telefonun kendi klavyesini açar. */
+        @JavascriptInterface public void klavye() {
+            a.runOnUiThread(() -> { web.requestFocus(); web.postDelayed(() -> imm().showSoftInput(web, 0), 60); });
+        }
+        /** Kodi'nin kendi ekranı açıkken Kodi klavyesinin yerine geçen yazı kutusu. */
+        @JavascriptInterface public void yaziSor(String baslik, String yazi, boolean sayi, boolean gizli) { a.runOnUiThread(() -> sor(baslik, yazi, sayi, gizli)); }
+        @JavascriptInterface public void yaziKapat() { a.runOnUiThread(() -> { if (soru != null) { soru.dismiss(); soru = null; } }); }
         /** Yardımcının geçici klasöre bıraktığı listeyi okur ve siler; başka dosya okumaz. */
         @JavascriptInterface public String oku(String ad) {
             if (!ad.matches("[0-9a-z]+\\.json")) return "{}";
