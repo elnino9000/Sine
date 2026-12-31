@@ -34,6 +34,9 @@ s = re.sub(r'<category android:name="android\.intent\.category\.LEANBACK_LAUNCHE
 if 'usesCleartextTraffic' not in s:
     s = degis(s, r'<application\b', '<application android:usesCleartextTraffic="true"')
 s = degis(s, r'</application>', '<provider android:name="tv.sine.Baslat" android:authorities="%s.baslat" android:exported="false" android:initOrder="1000"/></application>' % YENI)
+# Uygulama en baştan dik açılsın; yan ekrana yalnızca oynatıcı ve Kodi ekranı geçer (Ekran.java).
+s = degis(s, r'android:screenOrientation="[^"]*"', 'android:screenOrientation="portrait"')
+s = re.sub(r'(android\.hardware\.screen\.landscape"[^>]*android:required=")true', r'\1false', s)
 yaz(p, s)
 
 n = 0
@@ -101,6 +104,9 @@ p = A + '/system/addon-manifest.xml'
 s = oku(p)
 if 'service.sine' not in s:
     yaz(p, degis(s, r'</addons>', '  <addon>service.sine</addon>\n</addons>'))
+# Menü sesleri ilk açılıştan itibaren kapalı.
+q = A + '/system/settings/settings.xml'
+yaz(q, degis(oku(q), r'(<setting id="audiooutput\.guisoundmode"[^>]*>(?:(?!</setting>)[\s\S])*?<default>)\d+(</default>)', r'\g<1>0\2'))
 # Telefondaki asıl Kodi ile aynı kapıyı paylaşmasın (Hat.java ile aynı sayı).
 q = A + '/system/advancedsettings.xml'
 assert not os.path.exists(q), 'advancedsettings zaten var'

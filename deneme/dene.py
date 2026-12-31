@@ -70,8 +70,9 @@ def basla():
     sh('adb logcat -c')
     sh('adb shell settings put secure show_ime_with_hard_keyboard 1')
     sh('adb shell am start -n %s/org.xbmc.kodi.Splash' % P)
-    time.sleep(4)
-    ekran('acilis')
+    for i in range(5):
+        time.sleep(.6)
+        ekran('acilis%d' % i)
     son = None
     for _ in range(60):
         time.sleep(3)
@@ -113,6 +114,8 @@ def kaynak():
 
 def gez():
     yazi('sürüm', rpc('Application.GetProperties', "{properties:['version']}"))
+    yazi('menü sesi', rpc('Settings.GetSettingValue', "{setting:'audiooutput.guisoundmode'}"))
+    yazi('manifest yönü', sh('adb shell dumpsys package tv.sine.app | grep -c landscape'))
     yazi('yardımcı', rpc('Addons.GetAddonDetails', "{addonid:'service.sine',properties:['enabled']}"))
     yazi('eklenti', rpc('Addons.GetAddons', "{type:'xbmc.addon.video',enabled:true}"))
     js(SEC % '[data-v=kes]', 5)
