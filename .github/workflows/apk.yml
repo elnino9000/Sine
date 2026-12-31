@@ -36,7 +36,6 @@ jobs:
           node --test deneme/*.test.js
           export VLC_AAR="$RUNNER_TEMP/vlc.aar"
           bash arac/derle.sh Sine.apk 2>&1 | tee derleme.txt
-          DENEME=1 bash arac/derle.sh sine-test.apk
       - uses: actions/upload-artifact@v4
         with: { name: Sine, path: Sine.apk }
       - name: Sanal telefonu hazırla
@@ -45,6 +44,7 @@ jobs:
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           sudo apt-get install -y -q ffmpeg imagemagick >/dev/null; pip install -q websocket-client
           ffmpeg -loglevel error -f lavfi -i testsrc2=s=1280x720:r=24:d=60 -f lavfi -i sine=440:d=60 -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac film.mp4
+          DENEME=1 VLC_AAR="$RUNNER_TEMP/vlc.aar" bash arac/derle.sh sine-test.apk
       - name: Sanal telefonda dene
         uses: reactivecircus/android-emulator-runner@v2
         with: { api-level: 30, target: google_apis, arch: x86_64, profile: pixel_5, ram-size: 4096M, emulator-options: "-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim", script: "timeout 800 python3 deneme/dene.py" }
