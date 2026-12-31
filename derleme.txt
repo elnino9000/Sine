@@ -1,0 +1,5 @@
+/home/runner/work/_temp/vlc.aar: OK
+Note: /home/runner/work/Sine/Sine/java/tv/sine/Main.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+package: name='tv.sine.app' versionCode='2103021' versionName='1.0.19' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+native-code: 'arm64-v8a' 'armeabi-v7a'

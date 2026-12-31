@@ -1,0 +1,17 @@
+Oynatıcı {'playing': True, 'time': 1.9, 'ready': True, 'tamE': False}
+Ses ve altyazı {'frames': 39, 'output': True, 'audio': [[1, 'tr'], [2, 'en']], 'selected': 2, 'rate': 1, 'delay': 0, 'name': 'fixture.srt', 'track': 3, 'sub': True}
+Sarma 31 {'playing': True, 'time': 31, 'ready': True, 'tamE': False}
+Sarma 3 {'playing': True, 'time': 3.905, 'ready': True, 'tamE': False}
+--------- beginning of system
+--------- beginning of main
+--------- beginning of kernel
+12-31 07:59:23.331  2784  2784 E chromium: [ERROR:filesystem_posix.cc(62)] mkdir /data/user/0/tv.sine.app/cache/WebView/Crashpad: No such file or directory (2)
+12-31 07:59:29.741  2784  2784 E VLC     : [000070993bf1d8c0/ae0] libvlc audio output: GetStaticFieldID(AudioFormat.ENCODING_PCM_32BIT) failed
+12-31 07:59:29.834  2784  3228 E VLC     : [000070990bf22100/c9c] libvlc window: request 1 not implemented
+12-31 07:59:29.834  2784  3228 E VLC     : [000070990bf22100/c9c] libvlc window: request 1 not implemented
+12-31 07:59:29.942  2784  3228 E VLC     : [000070990bf22100/c9c] libvlc window: request 0 not implemented
+12-31 07:59:29.942  2784  3228 E VLC     : [000070990bf22100/c9c] libvlc window: request 0 not implemented
+12-31 07:59:29.943  2784  3228 E VLC     : [000070990bf22100/c9c] libvlc window: request 1 not implemented
+12-31 07:59:30.176  2784  3228 E VLC     : [000070990bf22100/c9c] libvlc window: request 1 not implemented
+12-31 07:59:30.253  2784  3242 E VLC     : [000070994bf64b40/caa] libvlc decoder: output: 19 unknown, 1280x720 stride 1280 720, crop 0 0 0 0
+12-31 07:59:30.884  2784  3228 E VLC     : [000070990bf22100/c9c] libvlc window: request 3 not implemented
