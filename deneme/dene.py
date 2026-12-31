@@ -153,6 +153,7 @@ def gez():
     ekran('kodi_sonuc')
     js('S.kodiBitti()', 4)
     ekran('donus')
+    open('basarili', 'w').write('1')
 
 
 try:

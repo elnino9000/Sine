@@ -101,6 +101,9 @@ p = A + '/system/addon-manifest.xml'
 s = oku(p)
 if 'service.sine' not in s:
     yaz(p, degis(s, r'</addons>', '  <addon>service.sine</addon>\n</addons>'))
+# Kodi'nin sarma çubuğu yalnızca Kodi'nin kendi ekranı açıkken görünsün; Sine'de kendi çubuğu var.
+q = A + '/addons/skin.estuary/xml/DialogSeekBar.xml'
+yaz(q, oku(q).replace('<window>', '<window>\n\t<visible>!String.IsEmpty(Window(home).Property(sine.kodi))</visible>', 1))
 if os.environ.get('DENEME'):  # yalnızca sanal telefondaki otomatik deneme paketi
     shutil.copytree(KOK + '/deneme/plugin.video.deneme', A + '/addons/plugin.video.deneme', dirs_exist_ok=True)
     yaz(p, oku(p).replace('</addons>', '  <addon>plugin.video.deneme</addon>\n</addons>'))

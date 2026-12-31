@@ -146,8 +146,8 @@ function menu(k){if(!M)return;const p=M.pr||{};if(k==='alt'){const c=p.subtitlee
  else if(k==='bul'){kapa();kodiAc(['ActivateWindow(subtitlesearch)'])}else if(k==='dah')sheet(`<h2>Görüntü</h2><button class="ro" data-b="Action(AspectRatio)">${I('buy')}<div>Görüntü boyutunu değiştir<small>Her dokunuşta sıradaki boyut</small></div></button><button class="ro" data-ko="ActivateWindow(osdvideosettings)">${I('ayr')}<div>Bütün görüntü ayarları</div></button><button class="ro" data-ko="ActivateWindow(osdaudiosettings)">${I('ses')}<div>Bütün ses ayarları</div></button><button class="ro" data-ko="ActivateWindow(osdsubtitlesettings)">${I('alt')}<div>Bütün altyazı ayarları</div></button>`)}
 
 /* ---------- Kodi'nin pencereleri ---------- */
-function kodiAc(b=[],oto){kodiOto=!!oto;kodiE=true;A?.kodi(true);b.length&&yap(...b)}let kodiE=false,kodiT;
-S.kodiBitti=()=>{if(!kodiE)return;kodiE=false;kodiOto=false;A?.kodi(false);if(tamE)A?.tam(true);setTimeout(yer,80);if(!M)yap('Dialog.Close(all,true)','ActivateWindow(home)');eklenti().then(()=>{if(cur==='ana'&&!M)ana();else if(cur==='kes')kes()})};
+function kodiAc(b=[],oto){kodiOto=!!oto;kodiE=true;A?.kodi(true);yap('SetProperty(sine.kodi,1,home)',...b)}let kodiE=false,kodiT;
+S.kodiBitti=()=>{if(!kodiE)return;kodiE=false;kodiOto=false;A?.kodi(false);yap('ClearProperty(sine.kodi,home)');if(tamE)A?.tam(true);setTimeout(yer,80);if(!M)yap('Dialog.Close(all,true)','ActivateWindow(home)');eklenti().then(()=>{if(cur==='ana'&&!M)ana();else if(cur==='kes')kes()})};
 S.dondu=()=>{if(hat)sine({is:'durum'})};
 let mt;const mesgul=(t,ms)=>{const m=$('#mes');$('span:last-child',m).textContent=t;m.classList.add('on');clearTimeout(mt);if(ms)mt=setTimeout(()=>m.classList.remove('on'),ms)},mesK=()=>{clearTimeout(mt);$('#mes').classList.remove('on')};
 /* Bunlar bilgi kutusu ya da Kodi'nin kendi oynatıcı tuşları: karışılmaz */

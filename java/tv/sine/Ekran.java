@@ -134,6 +134,7 @@ public class Ekran {
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setVerticalScrollBarEnabled(false);
         web.setHapticFeedbackEnabled(false);
+        web.setDefaultFocusHighlightEnabled(false);
         web.setOnLongClickListener(v -> true);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);

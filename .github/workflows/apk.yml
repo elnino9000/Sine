@@ -53,3 +53,9 @@ jobs:
           for f in *.png; do [ -f "$f" ] && convert "$f" -resize 40% "${f%.png}.jpg" && rm "$f"; done
           git init -q -b sonuc .; git config user.name sine; git config user.email sine@users.noreply.github.com; git add -A; git commit -qm "Deneme ${{ github.run_number }}" || exit 0
           git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} sonuc
+      # Yalnızca sanal telefondaki deneme sonuna kadar gittiyse yayımlanır
+      - name: İndirme bağlantısını yayımla
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          [ -f basarili ] || { echo "Deneme tamamlanmadı, yayımlanmadı"; exit 1; }
+          gh release create "v1.0.${{ github.run_number }}" Sine.apk --title "Sine 1.0.${{ github.run_number }}" --notes "Android 11 ve üstü, 64 bit telefonlar için. Kodi 21.3 tabanlıdır, Kodi Vakfı ile bağlantısı yoktur." --latest
