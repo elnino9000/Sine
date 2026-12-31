@@ -97,3 +97,4 @@ body.im #nav{display:none}
 #dg .ls{min-height:58px}#dg .ls b{-webkit-line-clamp:3}
 #mes{position:fixed;left:50%;top:calc(14px + var(--ss));transform:translateX(-50%);z-index:185;display:none;gap:10px;align-items:center;background:#1c1925;border-radius:99px;padding:8px 16px 8px 10px;font-size:14px}#mes.on{display:flex}#mes .dn{width:20px;height:20px;margin:0;border-width:2.5px}
 @supports not (aspect-ratio:1){.p i::before,.w i::before,.kt i::before,.kr i::before{content:"";display:block;padding-top:150%}.w i::before{padding-top:56.25%}.kt i::before,.kr i::before{padding-top:100%}.p i,.kt i,.kr i{position:relative}.p i>img,.w i>img,.kt i>img,.kr i>img,.p i>.x,.kt i>.x,.kr i>.x{position:absolute;top:0;left:0;height:100%;width:100%}}
+body.oyn #kok,body.oyn #kok *{visibility:hidden!important;transition:none!important}.acl .pc,.acl .pb,.acl #pk{visibility:hidden}

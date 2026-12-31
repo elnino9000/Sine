@@ -1,9 +1,14 @@
 """Sine arayüzünün Kodi içindeki eli: komutları yürütür, açılan pencereleri bildirir."""
 import json
+import os
+import shutil
+import threading
 
 import xbmc
 import xbmcgui
+import xbmcvfs
 
+YER = xbmcvfs.translatePath('special://temp/sine/')
 L, V = xbmc.getInfoLabel, xbmc.getCondVisibility
 
 
@@ -13,6 +18,16 @@ def rpc(m, **p):
 
 def bildir(ad, veri):
     rpc('JSONRPC.NotifyAll', sender='service.sine', message=ad, data=veri)
+
+
+def dizin(no, yol, alan):
+    """Eklenti listesini ayrı bir kolda okur; eklenti bu sırada soru sorabilir."""
+    y = xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'Files.GetDirectory', 'params': {'directory': yol, 'media': 'video', 'properties': alan}}))
+    os.makedirs(YER, exist_ok=True)
+    ad = '%dx%d.json' % (int(no), threading.get_ident())
+    with open(os.path.join(YER, ad), 'w', encoding='utf-8') as f:
+        f.write(y)
+    bildir('dizin', {'id': no, 'yol': ad})
 
 
 def tuslar():
@@ -52,6 +67,8 @@ class Kulak(xbmc.Monitor):
         v = json.loads(veri)
         if v.get('is') == 'durum':
             self.son = None
+        if 'dizin' in v:
+            threading.Thread(target=dizin, args=v['dizin'], daemon=True).start()
         for k in v.get('b', []):
             xbmc.executebuiltin(k, True)
         if 'sec' in v:
@@ -73,6 +90,7 @@ def ilk_ayar():
 
 
 def main():
+    shutil.rmtree(YER, ignore_errors=True)
     k = Kulak()
     ilk_ayar()
     bildir('hazir', {})

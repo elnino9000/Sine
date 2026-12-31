@@ -127,6 +127,8 @@ public class Ekran {
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         w.setWindowAnimations(0);
         kenar(w);
+        // Yalnızca sanal telefondaki otomatik deneme için; bu dosya normal telefonda yoktur.
+        if (new java.io.File(a.getExternalFilesDir(""), "deneme").exists()) WebView.setWebContentsDebuggingEnabled(true);
         web = new WebView(a);
         web.setBackgroundColor(Color.TRANSPARENT);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -245,6 +247,18 @@ public class Ekran {
                 ClipData c = ((ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE)).getPrimaryClip();
                 return c == null || c.getItemCount() == 0 ? "" : String.valueOf(c.getItemAt(0).coerceToText(a));
             } catch (Exception e) { return ""; }
+        }
+        /** Yardımcının geçici klasöre bıraktığı listeyi okur ve siler; başka dosya okumaz. */
+        @JavascriptInterface public String oku(String ad) {
+            if (!ad.matches("[0-9a-z]+\\.json")) return "{}";
+            java.io.File f = new java.io.File(a.getExternalFilesDir(""), ".kodi/temp/sine/" + ad);
+            try (java.io.FileInputStream i = new java.io.FileInputStream(f)) {
+                java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+                byte[] b = new byte[65536];
+                int n;
+                while ((n = i.read(b)) > 0) o.write(b, 0, n);
+                return o.toString("UTF-8");
+            } catch (Exception e) { return "{}"; } finally { f.delete(); }
         }
         @JavascriptInterface public String yollar() {
             java.io.File e = a.getExternalFilesDir("");
