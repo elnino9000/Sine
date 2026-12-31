@@ -8,12 +8,16 @@ P.buy='<path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 
 
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem('sine.'+k))??d}catch{return d}},put=(k,v)=>{const s=JSON.stringify(v);try{localStorage.setItem('sine.'+k,s)}catch{try{Object.keys(localStorage).filter(x=>x.startsWith('sine.c:')).forEach(x=>localStorage.removeItem(x));localStorage.setItem('sine.'+k,s)}catch{}}};
 const A=window.Android,D0=Object.assign({list:[],hist:{},son:[],pin:[]},get('s',{}));const Z=D0;Z.set=Object.assign({oto:1},Z.set);const save=()=>put('s',Z);let key=get('key','');
-const toast=()=>{};
+let toastTimer;
+const toast=message=>{
+ const el=$('#to');el.textContent=message;el.classList.add('on');
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('on'),3800);
+};
 const tr1=v=>v.toFixed(1).replace('.',','),hm=s=>{s=Math.max(0,s|0);const h=s/3600|0,m=(s%3600)/60|0;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0')},dk=n=>{n=Math.max(1,Math.round(n));return n>=60?`${n/60|0} sa${n%60?` ${n%60} dk`:''}`:n+' dk'};
 const S=window.S={toast};
 
 /* ---------- TMDB ---------- */
-const TT=6*36e5,mem=new Map;async function T(p,q={},k=key){const v4=k.length>60,u=new URL('https://api.themoviedb.org/3'+p);u.search=new URLSearchParams({language:'tr-TR',...q,...(v4?{}:{api_key:k})});const c='c:'+p+JSON.stringify(q);if(mem.has(c))return mem.get(c);const d=get(c);if(d&&Date.now()-d.t<TT)return d.d;const z=fetch(u,v4?{headers:{Authorization:'Bearer '+k}}:{}).then(async r=>{if(!r.ok)throw Object.assign(new Error('tmdb'),{s:r.status});const j=await r.json();if(!q.append_to_response&&!q.query)put(c,{t:Date.now(),d:j});return j});mem.set(c,z);z.catch(()=>mem.delete(c));return z}
+const TT=6*36e5,mem=new Map;async function T(p,q={},k=key){const v4=k.length>60,u=new URL('https://api.themoviedb.org/3'+p);u.search=new URLSearchParams({language:'tr-TR',...q,...(v4?{}:{api_key:k})});const c='c:'+p+JSON.stringify(q);if(mem.has(c))return mem.get(c);const d=get(c);if(d&&Date.now()-d.t<TT)return d.d;const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8500);const z=fetch(u,{signal:controller.signal,headers:v4?{Authorization:'Bearer '+k}:{}}).then(async r=>{if(!r.ok)throw Object.assign(new Error('tmdb'),{s:r.status});const j=await r.json();if(!q.append_to_response&&!q.query)put(c,{t:Date.now(),d:j});return j}).finally(()=>clearTimeout(timer));mem.set(c,z);z.catch(()=>mem.delete(c));return z}
 const im=(p,s)=>p?`https://image.tmdb.org/t/p/${s}${p}`:'';
 const tm=(x,t)=>{t=x.media_type||t||(x.title?'movie':'tv');return{k:`tmdb:${t}/${x.id}`,t,id:x.id,original:x.original_language,n:x.title||x.name||'',h:x.title||x.name||'',p:im(x.poster_path,'w342'),b:im(x.backdrop_path,'w1280'),l:im(x.backdrop_path,'w780'),y:(x.release_date||x.first_air_date||'').slice(0,4),v:x.vote_average||0,o:x.overview||''}},tms=(l,t)=>(l||[]).map(x=>tm(x,t)).filter(x=>x.t!=='person'&&(x.p||x.b));
 
@@ -29,16 +33,50 @@ const baslik=x=>x.lg?`<img class="lg" data-s="${E(x.lg)}" alt="${E(x.n)}">`:`<h1
 /* ---------- ana sayfa ---------- */
 const nav=[['ana','Ana Sayfa'],['kes','Keşfet'],['lis','Listem'],['pro','Profil']];let cur='ana';
 $('#nav').innerHTML=nav.map(([k,n])=>`<button data-v="${k}" class="${k==='ana'?'on':''}">${I(k)}${n}</button>`).join('');$('#tara').innerHTML=I('ara');
-const gec=()=>Object.values(Z.hist).filter(h=>h.c>60&&h.c/h.d<.94).sort((a,b)=>b.a-a.a);
+const gec=()=>Object.values(Z.hist).filter(h=>Playback.resumable(h)).sort((a,b)=>b.a-a.a);
 const HZ=[['Bu hafta gündemde','/trending/all/week'],['Popüler filmler','/movie/popular','movie'],['Popüler diziler','/tv/popular','tv'],['Klasikler','/movie/top_rated','movie']];
 let hs=[],hi=0,ht;
-async function ana(){const v=$('#v-ana');v.innerHTML=`<div id="hero"><div id="hr"></div><div id="ht"></div></div><div id="dev"></div><div id="sat"></div>`;devam();
- const g=[...(key?HZ.map(([h,u,t])=>({h,f:async()=>tms((await T(u)).results,t)})):[{h:'Filmler',f:()=>catalog('movie')},{h:'Diziler',f:()=>catalog('series')}])];const s=$('#sat');s.innerHTML=g.map(()=>'<div></div>').join('')+'<div id="kay"></div>';
- kahraman(gec().map(h=>h.x));g.forEach(async(r,i)=>{try{const l=(await r.f()).slice(0,30),e=s.children[i];if(!e?.isConnected)return;e.innerHTML=row(r.h,l,r.y);look(e);if(hs.length<6)kahraman([...hs,...l.filter(x=>x.b).slice(0,6-hs.length)])}catch(e){if(e.s===401)toast('TMDB anahtarı kabul edilmedi')}});
+const offline=(fn,reason='İnternet bağlantısı yok')=>{
+ const div=document.createElement('div');
+ div.className='retryBox';
+ div.innerHTML=`<b>${E(reason)}</b><button class="c on">Tekrar dene</button>`;
+ $('button',div).onclick=fn;
+ return div;
+};
+async function requestJSON(url){
+ const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),8500);
+ try{
+   const r=await fetch(url,{credentials:'omit',signal:ctrl.signal});
+   if(!r.ok)throw Error();
+   return await r.json();
+ }finally{clearTimeout(timeout)}
 }
-async function catalog(type){
- const r=await fetch('https://v3-cinemeta.strem.io/catalog/'+type+'/top.json',{credentials:'omit'});
- const data=await r.json();
+const failures=()=>navigator.onLine===false?'İnternet bağlantısı yok':'İçerik yüklenemedi';
+async function ana(){
+ const v=$('#v-ana');
+ clearTimeout(ht);hs=[];hi=0;
+ v.innerHTML='<div id="hero"><div id="hr"></div><div id="ht"></div></div><div id="dev"></div><div id="sat"></div>';
+ $('#top').style.cssText='';
+ devam();kahraman(gec().map(h=>h.x));
+ const s=$('#sat'),groups=key?HZ:[['Filmler',null,'movie'],['Diziler',null,'series']];
+ s.innerHTML=groups.map(()=>'<div></div>').join('')+DN;
+ let error401=false,count=0;
+ await Promise.all(groups.map(async([name,url,type],i)=>{
+   try{
+     const list=url?tms((await T(url)).results,type):await catalog(type);
+     if(!s.isConnected||!list.length)return;
+     s.children[i].innerHTML=row(name,list);
+     count++;look(s.children[i]);
+     if(hs.length<6)kahraman([...hs,...list.slice(0,6)]);
+   }catch(e){if(e.s===401)error401=true}
+ }));
+ if(!s.isConnected)return;
+ $('.dn',s)?.remove();
+ if(!count)s.append(offline(ana,error401?'TMDB anahtarı geçersiz':failures()));
+}
+async function catalog(type,genre){
+ const path=genre?'/genre='+encodeURIComponent(genre):'';
+ const data=await requestJSON('https://v3-cinemeta.strem.io/catalog/'+type+'/top'+path+'.json');
  return data.metas.filter(m=>/^tt\d+$/.test(m.id)).slice(0,24).map(m=>({
    k:'imdb:'+m.id,imdb:m.id,t:type==='series'?'tv':'movie',n:m.name,h:m.name,
    y:String(m.releaseInfo||'').match(/\d{4}/)?.[0]||'',p:'https://images.metahub.space/poster/small/'+m.id+'/img',
@@ -46,21 +84,49 @@ async function catalog(type){
  }));
 }
 function kahraman(l){const u=[],g=new Set;for(const x of l)if((x.b||x.p)&&!g.has(x.k)){g.add(x.k);u.push(x)}const once=hs.map(x=>x.k).join();hs=R(u.slice(0,6));const h=$('#hero');if(!h)return;h.hidden=!hs.length;$('#v-ana').style.paddingTop=hs.length?'0':'calc(70px + var(--ss))';if(once===hs.map(x=>x.k).join())return;
- $('#hr').innerHTML=hs.map(x=>{const y=Z.hist[x.k],q=y&&y.c>60&&y.c/y.d<.94;return`<div>${pic(innerWidth<innerHeight&&x.k.startsWith('tmdb')?(x.p||x.b).replace('w342','w780'):x.b||x.p,x.n)}<div class="hi sol">${baslik(x)}<div class="mt">${pu(x)?`<b>${pu(x)}</b>`:''}${x.B?`<span>S${x.S} B${x.B}</span>`:''}${x.y?`<span>${x.y}</span>`:''}${q?`<span>${dk(y.d/60)}</span>`:''}${x.gn?`<span>${E(x.gn)}</span>`:''}</div>${q?`<div class="pg"><s><i style="width:${y.c/y.d*100}%"></i></s>${dk((y.d-y.c)/60)} kaldı</div>`:''}<div class="hb"><button class="B" ${q?`data-oy="${E(x.k)}"`:`data-d="${E(x.k)}"`}>${I('oyn')}${q?'Devam et':'İncele'}</button><button class="B d" data-l="${E(x.k)}" aria-label="Listeme ekle">${I(ln(x)?'tik':'art')}</button></div></div></div>`}).join('');$('#ht').innerHTML=hs.length>1?hs.map(()=>'<i></i>').join(''):'';look(h);
+ $('#hr').innerHTML=hs.map(x=>{const y=Z.hist[x.k],q=y&&Playback.resumable(y);return`<div>${pic(innerWidth<innerHeight&&x.k.startsWith('tmdb')?(x.p||x.b).replace('w342','w780'):x.b||x.p,x.n)}<div class="hi sol">${baslik(x)}<div class="mt">${pu(x)?`<b>${pu(x)}</b>`:''}${x.B?`<span>S${x.S} B${x.B}</span>`:''}${x.y?`<span>${x.y}</span>`:''}${q?`<span>${dk(y.d/60)}</span>`:''}${x.gn?`<span>${E(x.gn)}</span>`:''}</div>${q?`<div class="pg"><s><i style="width:${y.c/y.d*100}%"></i></s>${dk((y.d-y.c)/60)} kaldı</div>`:''}<div class="hb"><button class="B" ${q?`data-oy="${E(x.k)}"`:`data-d="${E(x.k)}"`}>${I('oyn')}${q?'Devam et':'İncele'}</button><button class="B d" data-l="${E(x.k)}" aria-label="Listeme ekle">${I(ln(x)?'tik':'art')}</button></div></div></div>`}).join('');$('#ht').innerHTML=hs.length>1?hs.map(()=>'<i></i>').join(''):'';look(h);
  let z;$('#hr').onscroll=()=>{clearTimeout(z);z=setTimeout(()=>{const i=Math.round($('#hr').scrollLeft/$('#hr').clientWidth);if(i!==hi){hi=i;isaret()}},110)};hi=0;isaret()}
 function isaret(){$$('#ht i').forEach((e,j)=>e.className=j<hi?'gc':j===hi?'a':'');$$('#hr>div').forEach((e,j)=>e.classList.toggle('a',j===hi));clearTimeout(ht);if(hs.length>1)ht=setTimeout(()=>{const h=$('#hr');if(!h)return;if(cur==='ana'&&!ust.length&&!document.hidden&&$('#v-ana').scrollTop<200&&!M){hi=(hi+1)%hs.length;h.scrollTo({left:h.clientWidth*hi,behavior:'smooth'})}isaret()},7000)}
 $('#v-ana').addEventListener('scroll',()=>{const y=$('#v-ana').scrollTop;$('#top').style.cssText=hs.length?`opacity:${clamp(1-y/160,0,1)};visibility:${y>160?'hidden':'visible'}`:''},{passive:true});
 function devam(){const e=$('#dev');if(!e)return;const l=gec().slice(0,20);R(l.map(h=>h.x));e.innerHTML=l.length?`<section class="s"><h2>İzlemeye devam et</h2><div class="r">${l.map(h=>`<button class="w" data-oy="${E(h.x.k)}" data-uz="${E(h.x.k)}"><i>${pic(h.x.b||h.x.l||h.x.p,h.x.n)}<q>${I('oyn')}</q><em><s style="width:${h.c/h.d*100}%"></s></em></i><b>${E(ad(h.x))}</b><small>${dk((h.d-h.c)/60)} kaldı</small></button>`).join('')}</div></section>`:'';look(e)}
 
 /* ---------- keşfet, listem, profil ---------- */
+const genres={Action:'Aksiyon',Adventure:'Macera',Animation:'Animasyon',Comedy:'Komedi',Crime:'Suç',Documentary:'Belgesel',Drama:'Dram',Family:'Aile',Fantasy:'Fantastik',History:'Tarih',Horror:'Korku',Mystery:'Gizem',Romance:'Romantik','Sci-Fi':'Bilim kurgu',Thriller:'Gerilim',War:'Savaş',Western:'Western'};
+let discoverType='movie';
 async function kes(){
  const v=$('#v-kes');
- v.innerHTML='<div class="hd"><h1>Keşfet</h1></div><button class="se" id="searchAll">'+I('ara')+'Film veya dizi ara</button><div id="ki">'+DN+'</div>';
+ v.innerHTML=`<div class="hd"><h1>Keşfet</h1></div><button class="se" id="searchAll">${I('ara')}Film veya dizi ara</button>
+ <div class="r">${[['movie','Filmler'],['tv','Diziler']].map(([k,label])=>`<button data-type="${k}" class="c ${discoverType===k?'on':''}">${label}</button>`).join('')}</div><div id="ki">${DN}</div>`;
  $('#searchAll').onclick=aramaAc;
- const area=$('#ki');
- const sets=await Promise.allSettled(['movie','series'].map(type=>catalog(type)));
- area.innerHTML=row('Filmler',sets[0].value||[])+row('Diziler',sets[1].value||[]);
- look(area);
+ $$('[data-type]',v).forEach(btn=>btn.onclick=()=>{discoverType=btn.dataset.type;kes()});
+ const area=$('#ki'),type=discoverType;
+ try{
+   const genreList=key?(await T('/genre/'+type+'/list')).genres:Object.entries(genres).map(([id,name])=>({id,name}));
+   if(!area.isConnected)return;
+   area.innerHTML='<div class="r genres"></div><div class="gr">'+DN+'</div>';
+   for(const g of genreList){
+     const btn=document.createElement('button');
+     btn.className='c';btn.textContent=g.name;
+     btn.onclick=()=>key?turAc(type+':'+g.id,g.name):genreCine(type,g);
+     $('.genres',area).append(btn);
+   }
+   const list=key?tms((await T('/'+type+'/popular')).results,type):await catalog(type==='tv'?'series':'movie');
+   if(!list.length)throw Error();
+   $('.gr',area).innerHTML=R(list).map(po).join('');look(area);
+ }catch{area.replaceChildren(offline(kes,failures()))}
+}
+function genreCine(type,g){
+ const o=acS(`<div class="st2"><button data-ge aria-label="Geri">${I('geri')}</button><h2>${E(g.name)}</h2></div><div class="gr"></div>`);
+ const grid=$('.gr',o);
+ async function load(){
+   grid.innerHTML=DN;
+   try{
+     const list=await catalog(type==='tv'?'series':'movie',g.id);
+     if(!list.length)throw Error();
+     grid.innerHTML=R(list).map(po).join('');look(grid);
+   }catch{grid.replaceChildren(offline(load,failures()))}
+ }
+ load();
 }
 function lis(){const l=R(Z.list);$('#v-lis').innerHTML=`<div class="hd"><h1>Listem</h1></div>${l.length?`<div class="gr" style="padding-top:2px">${l.map(po).join('')}</div>`:bos('lis','Listen boş','Bir filmin sayfasında Listem’e dokunarak ekle.')}`;look($('#v-lis'))}
 function pro(){const sn=Object.values(Z.hist).reduce((a,h)=>a+(h.w||0),0);$('#v-pro').innerHTML=`<div class="hd"><h1>Profil</h1></div><div style="padding:0 20px"><button class="B" data-rd>Real-Debrid hesabı</button></div><div class="st"><div><b>${Object.keys(Z.hist).length}</b><small>açılan</small></div><div><b>${Z.list.length}</b><small>listede</small></div><div><b>${sn>=3600?tr1(sn/3600):Math.round(sn/60)}</b><small>${sn>=3600?'saat':'dakika'}</small></div></div>
@@ -72,15 +138,37 @@ const ust=[],ek=f=>ust.push(f),geri=()=>{const f=ust.pop();f&&f();return!!f};
 S.geri=()=>{if(sac)return geri();if(PL.classList.contains('on')){if(PL.classList.contains('lock'))return true;if(tamE)tam(false);else if(M?.ac)durdur();else kucult();return true}if(ust.length)return geri();if(cur!=='ana'){gitS('ana');return true}return false};
 let sac=0;function sheet(h){const d=$('#sh>div');d.innerHTML=h;d.scrollTop=0;look(d);if(!sac){sac=1;$('#sh').classList.add('on');ust.push(shK)}}const shK=()=>{sac=0;$('#sh').classList.remove('on')},kapa=()=>{if(sac){const i=ust.lastIndexOf(shK);i>=0&&ust.splice(i,1);shK()}};$('#sh>button').onclick=kapa;
 function acS(h){const o=document.createElement('section');o.className='o';o.innerHTML=h;$('#ds').append(o);look(o);o.offsetWidth;o.classList.add('on');ek(()=>{o.classList.remove('on');setTimeout(()=>o.remove(),380)});return o}
-const ln=x=>Z.list.some(y=>y.k===x.k);function liste(x){if(ln(x)){Z.list=Z.list.filter(y=>y.k!==x.k);toast('Listenden çıkarıldı')}else{Z.list.unshift(x);toast('Listene eklendi')}save();$$('[data-l]').filter(b=>b.dataset.l===x.k).forEach(b=>{b.classList.toggle('on',ln(x));if(b.classList.contains('d')||b.closest('.watch'))$('svg',b).outerHTML=I(ln(x)?'tik':'art')});if(cur==='lis')lis()}
+const ln=x=>Z.list.some(y=>y.k===x.k);function liste(x){if(ln(x)){Z.list=Z.list.filter(y=>y.k!==x.k);void 0}else{Z.list.unshift(x);void 0}save();$$('[data-l]').filter(b=>b.dataset.l===x.k).forEach(b=>{b.classList.toggle('on',ln(x));if(b.classList.contains('d')||b.closest('.watch'))$('svg',b).outerHTML=I(ln(x)?'tik':'art')});if(cur==='lis')lis()}
 
-function dokun(x){if(x?.imdb||x?.k.startsWith('tmdb:'))return torrentAc(x);if(x?.rd)oynat(x)}
+function dokun(x){
+ if(!x)return;
+ if(x.rd||x.directResume)return oynat(x);
+ if(x.imdb)return cineDetail(x);
+ if(x.k.startsWith('tmdb:'))return detay(x);
+}
+async function cineDetail(x){
+ const o=acS(`<button class="bk" data-ge aria-label="Geri">${I('geri')}</button><div class="dt" style="margin-top:-44px">${pic(x.b||x.p,x.n)}<div class="hi"><h1 class="bs" style="text-align:center">${E(x.n)}</h1><div class="mt">${E(x.y)}</div></div></div>
+ <div class="ic"><div style="padding:16px 20px"><button class="B" data-torrent="${E(x.k)}">${I('oyn')}${x.t==='tv'?'Bölümler':'İzle'}</button></div><div class="ac"><button data-l="${E(x.k)}">${I('lis')}Listem</button></div><div class="extra">${DN}</div></div>`);
+ const extra=$('.extra',o);
+ async function load(){
+   extra.innerHTML=DN;
+   try{
+     const {meta}=await requestJSON('https://v3-cinemeta.strem.io/meta/'+(x.t==='tv'?'series':'movie')+'/'+x.imdb+'.json');
+     if(!o.isConnected)return;
+     const tags=(meta.genres||[]).map(g=>genres[g]||g);
+     $('.mt',o).textContent=[meta.imdbRating?'★ '+meta.imdbRating:'',x.y,meta.runtime].filter(Boolean).join(' · ');
+     extra.innerHTML=`<div class="subgenre">${E(tags.join(' · '))}</div><p class="tx">${E(meta.description)}</p><div class="subgenre">${E((meta.cast||[]).slice(0,4).join(' · '))}</div>`;
+     if(Array.isArray(meta.videos))episodeCache.set(x.imdb,Tarama.episodes(meta.videos));
+   }catch{extra.replaceChildren(offline(load,failures()))}
+ }
+ load();
+}
 /* TMDB film sayfası */
 async function detay(x){const o=acS(`<button class="bk" data-ge aria-label="Geri">${I('geri')}</button><div class="dt" style="margin-top:-44px">${pic(x.b||x.p,x.n)}<div class="hi"><h1 class="bs" style="text-align:center">${E(x.n)}</h1></div></div><div class="ic">${DN}</div>`);
  try{const d=await T(`/${x.t}/${x.id}`,{append_to_response:'credits,videos,images,recommendations',include_image_language:'tr,en,null',include_video_language:'tr,en'});if(!o.isConnected)return;const L=d.images?.logos||[],lg=(L.find(l=>l.iso_639_1==='tr')||L.find(l=>l.iso_639_1==='en')||L[0])?.file_path;x={...tm(d,x.t),lg:im(lg,'w500')};R([x]);const sr=x.t==='tv'?d.number_of_seasons+' sezon':d.runtime?dk(d.runtime):'',vd=(d.videos?.results||[]).filter(v=>v.site==='YouTube'),fr=vd.find(v=>v.type==='Trailer'&&v.iso_639_1==='tr')||vd.find(v=>v.type==='Trailer')||vd[0];
  $('.dt',o).innerHTML=`${pic(x.b||x.p,x.n)}<div class="hi">${x.lg?`<img class="lg" data-s="${E(x.lg)}" alt="${E(x.n)}">`:`<h1 class="bs" style="text-align:center">${E(x.n)}</h1>`}<div class="mt">${pu(x)?`<b>${pu(x)}</b>`:''}<span>${x.y}</span><span>${sr}</span></div><div class="mt" style="color:var(--g)">${(d.genres||[]).slice(0,3).map(g=>E(g.name)).join(', ')}</div></div>`;
  $('.ic',o).innerHTML=`<div style="padding:16px 20px 0"><button class="B" data-torrent="${E(x.k)}">${I('oyn')}İzle</button></div><div class="ac"><button data-y="${fr?E(fr.key):''}">${I('fra')}Fragman</button><button data-l="${E(x.k)}" class="${ln(x)?'on':''}">${I('lis')}Listem</button></div><p class="tx k">${E(d.overview||'Türkçe özet henüz eklenmemiş.')}</p>${(d.credits?.cast||[]).length?`<section class="s"><h2>Oyuncular</h2><div class="r">${d.credits.cast.slice(0,14).map(c=>`<div class="ca"><i>${c.profile_path?pic(im(c.profile_path,'w185'),c.name):E(c.name[0])}</i>${E(c.name)}<small>${E(c.character)}</small></div>`).join('')}</div></section>`:''}${row('Benzerleri',tms(d.recommendations?.results,x.t).slice(0,15))}`;look(o);$('.tx.k',o).onclick=e=>e.target.classList.toggle('k')}catch(e){if(o.isConnected)$('.ic',o).innerHTML=bos('bag','Bilgiler gelmedi','İnternetini kontrol et.')}}
-async function turAc(k,n){const[t,g]=k.split(':');const o=acS(`<div class="st2"><button data-ge aria-label="Geri">${I('geri')}</button><h2>${E(n)}</h2></div><div class="gr" style="padding-top:4px"></div><div class="so" style="height:1px"></div>`);let s=1,m=0,var2=new Set;const yk=async()=>{if(m)return;m=1;try{const j=await T('/discover/'+t,{with_genres:g,page:s++,sort_by:'popularity.desc','vote_count.gte':50}),l=R(tms(j.results,t).filter(x=>!var2.has(x.k)&&var2.add(x.k)));$('.gr',o).insertAdjacentHTML('beforeend',l.map(po).join(''));look(o);m=j.total_pages<s?1:0}catch{m=1}};new IntersectionObserver(l=>l[0].isIntersecting&&yk(),{root:o,rootMargin:'900px'}).observe($('.so',o))}
+async function turAc(k,n){const[t,g]=k.split(':');const o=acS(`<div class="st2"><button data-ge aria-label="Geri">${I('geri')}</button><h2>${E(n)}</h2></div><div class="gr" style="padding-top:4px"></div><div class="so" style="height:1px"></div>`);let s=1,m=0,var2=new Set;const yk=async()=>{if(m)return;m=1;try{const j=await T('/discover/'+t,{with_genres:g,page:s++,sort_by:'popularity.desc','vote_count.gte':50}),l=R(tms(j.results,t).filter(x=>!var2.has(x.k)&&var2.add(x.k)));$('.gr',o).insertAdjacentHTML('beforeend',l.map(po).join(''));look(o);m=j.total_pages<s?1:0}catch{m=1;s--;$('.gr',o).append(offline(()=>{m=0;$('.retryBox',o)?.remove();yk()},failures()))}};new IntersectionObserver(l=>l[0].isIntersecting&&yk(),{root:o,rootMargin:'900px'}).observe($('.so',o))}
 
 /* ---------- arama ---------- */
 /* yazı kutusuna geçer ve telefonun kendi klavyesini açar */
@@ -226,7 +314,8 @@ function providerMenu(o,tv){
  };
 }
 const unavailable=new Set();
-function torrentAc(x){
+const episodeCache=new Map();
+function torrentAc(x,target){
  const tv=x.t==='tv',o=acS(`<div class="watch">
  <div class="st2"><button data-ge aria-label="Geri">${I('geri')}</button><span></span>
  ${x.k.startsWith('tmdb:')?`<button aria-label="Ayrıntılar" class="info">${I('bil')}</button>`:''}
@@ -248,33 +337,31 @@ function torrentAc(x){
  const items=new Map(),life=new AbortController();
  const observer=new MutationObserver(()=>{if(!o.classList.contains('on')){run?.abort();life.abort();observer.disconnect()}});
  observer.observe(o,{attributes:true,attributeFilter:['class']});
- const nums=n=>Array.from({length:n},(_,i)=>i+1);
- function options(select,values,unit){
-   const prev=Number(select.value);
+ function options(select,values,unit,selected){
    select.replaceChildren(...values.map(n=>new Option(n+'. '+unit,n)));
-   if(values.includes(prev))select.value=prev;
+   if(values.includes(selected))select.value=selected;
  }
  let seasons=[];
- function chapters(reset){
-   if(reset)episode.value='';
-   options(episode,seasons.find(([s])=>s===Number(season.value))?.[1]||nums(100),'Bölüm');
+ function chapters(selected){
+   const values=seasons.find(([s])=>s===Number(season.value))?.[1]||[];
+   options(episode,values,'Bölüm',selected);
  }
  if(tv){
-   options(season,nums(50),'Sezon');chapters(true);
-   season.onchange=()=>{chapters(true);scan()};
+   season.disabled=episode.disabled=true;
+   season.onchange=()=>{chapters();scan()};
    episode.onchange=scan;
  }
  async function loadEpisodes(){
-   const timer=setTimeout(()=>life.abort(),8000);
-   try{
-     const r=await fetch('https://v3-cinemeta.strem.io/meta/series/'+imdb+'.json',{signal:life.signal,credentials:'omit'});
-     if(!r.ok)return;
-     seasons=Tarama.episodes((await r.json()).meta.videos);
-     if(!seasons.length||life.signal.aborted)return;
-     const prev=season.value+':'+episode.value;
-     options(season,seasons.map(([s])=>s),'Sezon');chapters(false);
-     if(prev!==season.value+':'+episode.value)scan();
-   }catch{}finally{clearTimeout(timer)}
+   seasons=episodeCache.get(imdb)||[];
+   if(!seasons.length){
+     const {meta}=await requestJSON('https://v3-cinemeta.strem.io/meta/series/'+imdb+'.json');
+     seasons=Tarama.episodes(meta.videos||[]);
+     if(!seasons.length)throw Error();
+     episodeCache.set(imdb,seasons);
+   }
+   if(life.signal.aborted)return;
+   options(season,seasons.map(([s])=>s),'Sezon',target?.[0]);
+   chapters(target?.[1]);season.disabled=episode.disabled=false;
  }
  const labels={2160:'4K',1080:'1080p',720:'720p',0:'Tümü'};
  for(const q of [0,2160,1080,720]){
@@ -299,8 +386,8 @@ function torrentAc(x){
        <span aria-label="${r.seeds} paylaşan">${r.seeds?I('pro')+r.seeds:''}</span>${I('oyn')}`;
      const id=ep+':'+r.hash+':'+r.file;
      if(!items.has(id))items.set(id,{hash:r.hash,episode:ep,filename:r.filename});
-     const selected={...media,release:r.filename||r.title};
-     b.onclick=()=>r.direct?oynat({...selected,temporary:true},true,r.direct):
+     const selected={...media,release:r.filename||r.title,next:ep?Playback.next(seasons,...ep):null,baseKey:x.k};
+     b.onclick=()=>r.direct?oynat({...selected,k:'direct:'+imdb+':'+ep,directResume:true},false,r.direct):
        rdPlay(selected,items.get(id),false,()=>{unavailable.add(r.hash);render()});
      return b;
    }));
@@ -324,16 +411,22 @@ function torrentAc(x){
        imdb=data.imdb_id;
      }
      if(!/^tt\d+$/.test(imdb))return;
-     if(tv&&!requested){requested=true;loadEpisodes()}
+     if(tv&&!seasons.length){
+       try{await loadEpisodes()}catch{
+         if(!current.signal.aborted){busy=false;retry.classList.remove('spin');list.replaceChildren(offline(scan,'Bölüm bilgisi alınamadı'))}
+         return;
+       }
+       if(current.signal.aborted)return;
+     }
      const suffix=tv?':'+season.value+':'+episode.value:'';
      await Tarama.tara(urls,`stream/${tv?'series':'movie'}/${imdb}${suffix}.json`,current.signal,(result,n)=>{
        if(current.signal.aborted)return;
        rows=result;busy=n<urls.length;render();
      });
    }catch{if(!current.signal.aborted)config.hidden=false}
-   finally{if(!current.signal.aborted){busy=false;render()}}
+   finally{if(!current.signal.aborted&&!list.querySelector(".retryBox")){busy=false;render()}}
  }
- let requested=false;
+
  scan();
 }
 
@@ -374,7 +467,7 @@ async function applySubs(m,choice){
      const text=await Languages.download(sub,m.controller.signal);
      if(M!==m||m.subRequest!==version)return;
      m.subName=sub.subtitleFileName;
-     A?.subtitle(text,serial);
+     A?.subtitle(Languages.sync(text,sub,m.pr?.fps),serial);
      return;
    }catch{if(M!==m||m.subRequest!==version)return}
  }
@@ -407,41 +500,54 @@ function subMenu(m){
  });
 }
 function oynat(x,bas,url){
+ if(x.directResume&&!url)return reopen(x,x.B?[x.S,x.B]:null);
  if(x.rd&&!url)return rdPlay(x,{link:x.rd},bas);
  if(!url)return;
  if(M)durdur();
- const h=Z.hist[x.k];kapa();baslat(x,!bas&&h&&h.c>60&&h.c/h.d<.94?h.c:0);
- M.gc=0;M.mode='normal';A?.start(url,Math.round(M.git*1000),++serial);prepareLanguages(M);
+ const h=Z.hist[x.k];kapa();baslat(x,!bas&&h&&Playback.resumable(h)?h.c:0);
+ M.gc=0;M.rate=1;M.mode='normal';A?.start(url,Math.round(M.git*1000),++serial);control("volume",Math.round(ses*100));prepareLanguages(M);
 }
 S.tick=(id,p)=>{
  if(!M||serial!==id)return;
+ if(M.git&&p.c<M.git-2&&!M.seeking)p={...p,c:M.git};else M.git=0;
  if(p.c>M.c)M.w+=Math.min(3,p.c-M.c);
- Object.assign(M,{c:p.c,d:p.d,on:p.on,gc:p.gc,co:p.height||'',ac:false,pr:p});
+ Object.assign(M,{...Playback.progress(M,p),seeking:false,on:p.on,co:p.height||'',ac:false,pr:p});
  pickAudio(M);
  if(!M.subStarted&&!M.manualSub){M.subStarted=true;applySubs(M)}
  $('#kap').classList.add('yok');ciz();
  if(M.w>=10)kayit();
 };
+S.save=()=>kayit();
+S.resize=()=>{if(M){requestAnimationFrame(yer);setTimeout(()=>M&&yer(),250)}};
+function reopen(x,target){
+ const {rd,directResume,B,S,next,release,baseKey,...base}=x;
+ base.k=baseKey||'imdb:'+x.imdb;
+ base.n=x.dz||x.n;
+ R([base]);torrentAc(base,target);
+}
 S.end=(id,error)=>{
  if(!M||serial!==id)return;
- if(!error)M.c=M.d;
- kapat();
- if(error)sheet('<h2>Video açılamadı</h2><button class="B" data-close>Kaynaklara dön</button>');
+ const x=M.x,done=M.finished=!error&&Playback.nearEnd(M.c,M.d);
+ kapa();kapat();
+ if(done&&!x.next)return;
+ sheet((done?'':'<h2>Oynatma kesildi</h2>')+
+   '<button class="B" id="resumeAction">'+(done?'Sonraki bölüm · S'+x.next.join(' B'):'Tekrar dene')+'</button><button class="ro" data-close>Kapat</button>');
+ $('#resumeAction').onclick=()=>{kapa();if(done)reopen(x,x.next);else oynat(x,false)};
 };
 function baslat(x,c){M={x,c:0,d:0,on:true,ac:true,git:c,mini:0,w:0};goster();$('#kap').classList.remove('yok');$('#kap b').textContent='';const g=x.b||x.l||x.p;$('#kap img')?.remove();if(g){const i=new Image;i.onload=()=>i.classList.add('on');i.src=g;$('#kap').prepend(i)}bilgiC()}
 function goster(){M.mini=0;$('#mini').classList.remove('on');document.body.classList.add('film-acik');PL.className='on '+(tamE?'yan':'dik');yer();ui(1);ciz()}
 function bilgiC(){const x=M.x;$('.pt b').textContent=x.B&&x.dz?x.dz:x.h||x.n;$('.pt small').textContent=x.B?`S${x.S} B${x.B}  ${x.h||''}`:x.y||'';$('#mini b').textContent=ad(x);
- $('#alt').innerHTML=`<h2>${E(x.B&&x.dz?x.dz:x.h||x.n)}</h2><div class="mt">${pu(x)?`<b>${pu(x)}</b>`:''}${x.B?`<span>S${x.S} B${x.B}</span>`:''}${x.y?`<span>${x.y}</span>`:''}${x.gn?`<span>${E(x.gn)}</span>`:''}<span id="co"></span></div><div class="pm"><button data-m="alt">${I('alt')}Altyazı</button><button data-m="ses">${I('ses')}Ses</button><button data-m="bul">${I('ara')}Altyazı bul</button><button data-m="dah">${I('ayr')}Görüntü</button></div><div class="dl"><button data-dl="-" aria-label="Yazıyı 0,1 saniye öne al">${I('eks')}</button><div><b id="gc">0,0 sn</b><small>Altyazı gecikmesi</small></div><button data-dl="+" aria-label="Yazıyı 0,1 saniye geciktir">${I('art')}</button></div>${x.o?`<p class="tx k">${E(x.o)}</p>`:''}`;const p=$('#alt .tx');if(p)p.onclick=()=>p.classList.toggle('k')}
+ $('#alt').innerHTML=`<h2>${E(x.B&&x.dz?x.dz:x.h||x.n)}</h2><div class="mt">${pu(x)?`<b>${pu(x)}</b>`:''}${x.B?`<span>S${x.S} B${x.B}</span>`:''}${x.y?`<span>${x.y}</span>`:''}${x.gn?`<span>${E(x.gn)}</span>`:''}<span id="co"></span></div><div class="pm"><button data-m="alt">${I('alt')}Altyazı</button><button data-m="ses">${I('ses')}Ses</button><button data-m="bul">${I('ara')}Altyazı bul</button><button data-m="dah">${I('ayr')}Görüntü</button></div><div class="quick"><button data-m="speed" id="speed">1×</button><button data-m="pip">Küçük pencere</button>${x.next?'<button data-m="next">Sonraki bölüm</button>':''}</div><div class="dl"><button data-dl="-" aria-label="Daha geç">${I('eks')}</button><div><b id="gc">0,0 sn</b><small>Geç − / + Erken</small></div><button data-dl="+" aria-label="Daha erken">${I('art')}</button></div>${x.o?`<p class="tx k">${E(x.o)}</p>`:''}`;const p=$('#alt .tx');if(p)p.onclick=()=>p.classList.toggle('k')}
 function tam(b){if(b&&!M)return;tamE=b;A?.tam(b);PL.classList.toggle('yan',b);PL.classList.toggle('dik',!b);$('#bu').innerHTML=I(b?'kuc':'buy');if(!b)A?.isik(-1);kapa();setTimeout(yer,60);ui(1)}
 function kucult(){if(tamE)tam(false);if(!M)return;M.mini=1;PL.classList.remove('on');document.body.classList.remove('film-acik');$('#mini').classList.add('on');devam();requestAnimationFrame(yer);ciz()}
 function kapat(){if(!M)return;kayit(1);M.controller?.abort();M=null;clearInterval(pol);if(tamE)tam(false);PL.classList.remove('on','lock','lu');document.body.classList.remove('film-acik');$('#mini').classList.remove('on');A?.isik(-1);devam()}
 const durdur=()=>{control('stop');kapat()};
-function kayit(son){if(!M||M.x.temporary||!M.d||M.d<120||M.c<5)return;const k=M.x.k,h=Z.hist[k]||{w:0};if(M.x.dz&&M.x.B)for(const q in Z.hist)if(q!==k&&Z.hist[q].x.dz===M.x.dz)delete Z.hist[q];Z.hist[k]={x:M.x,c:M.c,d:M.d,a:Date.now(),w:(h.w||0)+M.w};M.w=0;const l=Object.entries(Z.hist).sort((a,b)=>b[1].a-a[1].a);if(l.length>80)Z.hist=Object.fromEntries(l.slice(0,80));save()}
+function kayit(son){if(!M||M.x.temporary||!M.d||M.c<5)return;const k=M.x.k,h=Z.hist[k]||{w:0};if(M.x.dz&&M.x.B)for(const q in Z.hist)if(q!==k&&Z.hist[q].x.dz===M.x.dz)delete Z.hist[q];Z.hist[k]={finished:!!M.finished,x:M.x,c:M.c,d:M.d,a:Date.now(),w:(h.w||0)+M.w};M.w=0;const l=Object.entries(Z.hist).sort((a,b)=>b[1].a-a[1].a);if(l.length>80)Z.hist=Object.fromEntries(l.slice(0,80));save()}
 function ciz(){if(!M)return;PL.classList.toggle('acl',!!M.ac);const t=M.sur??M.c;$('.tl').style.setProperty('--t',M.d?clamp(t/M.d,0,1):0);$('.pb>span').textContent=`${hm(t)} / ${hm(M.d)}`;const o=I(M.on?'dur':'oyn');if(M.sm!==o){M.sm=o;$('#pb').innerHTML=o;$('#mini button').innerHTML=o}$('#mini small').textContent=M.ac?'Açılıyor':`${hm(M.c)} / ${hm(M.d)}`;$('#mini>s').style.width=(M.d?M.c/M.d*100:0)+'%';const g=$('#gc');if(g)g.textContent=gcY();$$('.gcs').forEach(e=>e.textContent=gcY());const c=$('#co');if(c)c.textContent=M.co?(/^\d+$/.test(M.co)?M.co+'p':M.co):''}
 const gcY=()=>(M.gc>.04?'+':M.gc<-.04?'−':'')+tr1(Math.abs(M.gc||0))+' sn';
-const sar=t=>{if(!M||!M.d)return;M.c=clamp(t,0,M.d-1);ciz();control('seek',M.c)};
-const dur=()=>{M.on=!M.on;ciz();control('toggle')},gecik=y=>{M.gc=Math.round(((M.gc||0)+(y==='+'?.1:-.1))*10)/10;ciz();control('delay',M.gc)};
-let ses=1,isik=.6;
+const sar=t=>{if(!M||!M.d)return;M.git=0;M.seeking=true;M.c=clamp(t,0,M.d-1);ciz();control('seek',M.c)};
+const dur=()=>{M.on=!M.on;ciz();control('toggle')},gecik=y=>{M.gc=Math.round(((M.gc||0)+(y==='+'?.1:-.1))*10)/10;$$('#gc,.gcs').forEach(e=>e.textContent=gcY());control('delay',-M.gc)};
+let ses=(A?.volume?.()??100)/100,isik=.6;
 $('#pm').innerHTML=I('asa');$('#pk').innerHTML=I('kil');$('#px').innerHTML=I('car');$('#p1').innerHTML=I('g10');$('#p2').innerHTML=I('i10');$('#bu').innerHTML=I('buy');$('#lk').innerHTML=I('kil')+'Kilidi aç';$$('.yt')[0].innerHTML=I('alt')+'Altyazı';$$('.yt')[1].innerHTML=I('ses')+'Ses';$$('#mini button')[1].innerHTML=I('car');
 function ui(a){PL.classList.toggle('ui',!!a);clearTimeout(uit);if(a)uit=setTimeout(()=>{if(M?.on&&!M.ac&&M.sur==null&&!sac)ui(0)},3600)}
 $('#pb').onclick=()=>{dur();ui(1)};$('#p1').onclick=()=>{sar(M.c-10);ui(1)};$('#p2').onclick=()=>{sar(M.c+10);ui(1)};$('#pm').onclick=()=>tamE?tam(false):kucult();$('#px').onclick=durdur;$('#bu').onclick=()=>tam(!tamE);$('#pk').onclick=()=>{ui(0);PL.classList.add('lock')};$('#lk').onclick=()=>{PL.classList.remove('lock','lu');ui(1)};
@@ -460,7 +566,15 @@ const dilA=s=>{
  if(l)try{name=new Intl.DisplayNames(['tr'],{type:'language'}).of(l)}catch{}
  return [name,s.name&&name!==s.name?s.name:''];
 };
-function menu(k){if(!M)return;const p=M.pr||{};if(k==='alt'){const c=p.subtitleenabled?p.currentsubtitle?.index:-1;sheet(`<h2>Altyazı</h2><div class="dl"><button data-dl="-">${I('eks')}</button><div><b class="gcs">${gcY()}</b><small>Gecikme</small></div><button data-dl="+">${I('art')}</button></div><button class="ro ${c===-1?'on':''}" data-su="-1"><div>Kapalı</div>${c===-1?I('tik'):''}</button>${(p.subtitles||[]).map(s=>{const[a,b]=dilA(s);return`<button class="ro ${c===s.index?'on':''}" data-su="${s.index}"><div>${E(a)}${b?`<small>${E(b)}</small>`:''}</div>${c===s.index?I('tik'):''}</button>`}).join('')}<button class="ro" data-m="bul">${I('ara')}<div>Türkçe altyazı bul</div></button>`)}
+function menu(k){if(!M)return;
+ if(k==='pip')return control('pip');
+ if(k==='next'){const x=M.x;durdur();return reopen(x,x.next)}
+ if(k==='speed'){
+   sheet('<h2>Oynatma hızı</h2>'+[.5,.75,1,1.25,1.5,1.75,2].map(v=>`<button class="ro ${v===M.rate?'on':''}" data-rate="${v}">${String(v).replace('.',',')}×</button>`).join(''));
+   for(const b of $$('#sh [data-rate]'))b.onclick=()=>{kapa();if(M){M.rate=Number(b.dataset.rate);control('rate',M.rate);$('#speed').textContent=b.textContent}};
+   return;
+ }
+ const p=M.pr||{};if(k==='alt'){const c=p.subtitleenabled?p.currentsubtitle?.index:-1;sheet(`<h2>Altyazı</h2><div class="dl"><button data-dl="-">${I('eks')}</button><div><b class="gcs">${gcY()}</b><small>Geç − / + Erken</small></div><button data-dl="+">${I('art')}</button></div><button class="ro ${c===-1?'on':''}" data-su="-1"><div>Kapalı</div>${c===-1?I('tik'):''}</button>${(p.subtitles||[]).map(s=>{const[a,b]=dilA(s);return`<button class="ro ${c===s.index?'on':''}" data-su="${s.index}"><div>${E(a)}${b?`<small>${E(b)}</small>`:''}</div>${c===s.index?I('tik'):''}</button>`}).join('')}<button class="ro" data-m="bul">${I('ara')}<div>Türkçe altyazı bul</div></button>`)}
  else if(k==='ses')sheet(`<h2>Ses</h2>${(p.audiostreams||[]).map(s=>{const[a,b]=dilA(s),c=p.currentaudiostream?.index===s.index;return`<button class="ro ${c?'on':''}" data-au="${s.index}"><div>${E(a)}<small>${E([b,s.codec?.toUpperCase(),s.channels?(s.channels>5?'5.1':s.channels+' kanal'):''].filter(Boolean).join('  '))}</small></div>${c?I('tik'):''}</button>`}).join('')||'<p class="no">Başka ses yok</p>'}`);
  else if(k==='bul'){subMenu(M)}else if(k==='dah'){
    const modes=[['normal','Normal'],['zoom','Yakınlaştır'],['stretch16x9','16:9'],['original','Orijinal']];
@@ -473,11 +587,12 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
  if(d.dl)return M&&gecik(d.dl);if(d.m)return menu(d.m);if((d.su||d.au)&&M){if(d.su){M.manualSub=true;M.subRequest++}else M.manualAudio=true;control(d.su?'sub':'audio',Number(d.su||d.au));return kapa()}
  if(d.z)return ayar(d.z)});
 function ayar(z){if(z==='licenses')return sheet('<h2>Lisanslar</h2><p class="tx">Sine · GPL 2.0+<br>libVLC 3.6.5 · VideoLAN · LGPL 2.1<br>TMDB · Cinemeta</p><button class="ro" id="licenseLink">VideoLAN kaynak kodu</button>'),$('#licenseLink').onclick=()=>A?.ac('https://code.videolan.org/videolan/libvlcjni');
- if(z==='sil')return sheet(`<h2>Geçmiş silinsin mi?</h2><p class="no">Kaldığın yerler silinir, listen kalır.</p><div style="padding:8px 20px;display:grid;gap:10px"><button class="B" data-z="sil2">Sil</button></div>`);if(z==='sil2'){Z.hist={};save();kapa();hs=[];ana();if(cur==='pro')pro();return toast('Temizlendi')}
- if(z==='tmdb'){sheet(`<h2>TMDB’yi bağla</h2><form><div class="se"><input autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="TMDB API anahtarı" aria-label="TMDB API anahtarı"></div><div style="padding:16px 20px 0;display:grid;gap:10px"><button type="button" class="B d" id="yp">Panodan yapıştır</button><button class="B">Bağla</button><button type="button" class="B d" id="ts">themoviedb.org’u aç</button></div></form>`);const f=$('#sh form'),i=$('input',f);$('#yp').onclick=()=>{i.value=(A?.pano()||'').trim()};$('#ts').onclick=()=>A?.ac('https://www.themoviedb.org/settings/api');f.onsubmit=async v=>{v.preventDefault();const k=i.value.trim();if(k.length<30)return toast('Anahtar eksik görünüyor');try{await T('/configuration',{language:'',x:Date.now()},k);key=k;put('key',k);mem.clear();kapa();hs=[];ana();if(cur==='pro')pro();if(cur==='kes')kes();toast('TMDB bağlandı')}catch(x){toast(x.s===401?'TMDB bu anahtarı kabul etmedi':'TMDB’ye ulaşılamadı')}}}}
+ if(z==='sil')return sheet(`<h2>Geçmiş silinsin mi?</h2><p class="no">Kaldığın yerler silinir, listen kalır.</p><div style="padding:8px 20px;display:grid;gap:10px"><button class="B" data-z="sil2">Sil</button></div>`);if(z==='sil2'){Z.hist={};save();kapa();hs=[];ana();if(cur==='pro')pro();return void 0}
+ if(z==='tmdb'){sheet(`<h2>TMDB’yi bağla</h2><form><div class="se"><input autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="TMDB API anahtarı" aria-label="TMDB API anahtarı"></div><div style="padding:16px 20px 0;display:grid;gap:10px"><button type="button" class="B d" id="yp">Panodan yapıştır</button><button class="B">Bağla</button><button type="button" class="B d" id="ts">themoviedb.org’u aç</button></div></form>`);const f=$('#sh form'),i=$('input',f);$('#yp').onclick=()=>{i.value=(A?.pano()||'').trim()};$('#ts').onclick=()=>A?.ac('https://www.themoviedb.org/settings/api');f.onsubmit=async v=>{v.preventDefault();const k=i.value.trim();const warn=text=>{let el=$('p',f);if(!el){el=document.createElement('p');el.className='no';el.setAttribute('role','alert');f.prepend(el)}el.textContent=text};
+if(k.length<30)return warn('TMDB anahtarı eksik.');try{await T('/configuration',{language:'',x:Date.now()},k);key=k;put('key',k);mem.clear();kapa();hs=[];ana();if(cur==='pro')pro();if(cur==='kes')kes();void 0}catch(x){warn([401,403].includes(x.s)?'TMDB anahtarı geçersiz.':'TMDB’ye ulaşılamadı. Bağlantını kontrol et.')}}}}
 
 Z.list=Z.list.filter(x=>x.imdb||x.k.startsWith('tmdb:')||x.rd);
-for(const [key,h] of Object.entries(Z.hist))if(!h.x.rd)delete Z.hist[key];
+for(const [key,h] of Object.entries(Z.hist))if(!h.x.rd&&!h.x.directResume)delete Z.hist[key];
 $('#ilk').remove();
 ana();
 }

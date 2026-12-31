@@ -60,4 +60,4 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           [ -f basarili ] || { echo "Deneme tamamlanmadı, yayımlanmadı"; exit 1; }
-          gh release create "v$SINE_VERSION" Sine.apk --title "Sine $SINE_VERSION" --notes "Android 11+ ARM64. Bağımsız libVLC oynatıcı, kapaklı kaynak listesi, otomatik tarama ve sıralı sezonlar." --latest
+          gh release create "v$SINE_VERSION" Sine.apk --title "Sine $SINE_VERSION" --notes "Android 11+ ARM64. İzleme konumu ve ses düzeltmeleri, siyah konturlu sarı altyazı, zamanlama, küçük pencere, oynatma hızı, sonraki bölüm, türler ve içerik ayrıntıları." --latest

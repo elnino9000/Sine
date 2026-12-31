@@ -7,5 +7,6 @@ S.test=()=>{
 S.testTracks=()=>({
  audio:M?.pr?.audiostreams?.map(t=>[t.index,Languages.language(t)]),
  selected:M?.pr?.currentaudiostream?.index,
+ rate:M?.pr?.rate, delay:M?.pr?.gc,
  sub:M?.pr?.subtitleenabled
 });

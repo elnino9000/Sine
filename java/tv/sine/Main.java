@@ -1,6 +1,9 @@
 package tv.sine;
 
 import android.app.Activity;
+import android.media.AudioManager;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
 import android.content.*;
 import android.content.pm.ActivityInfo;
 import android.graphics.Color;
@@ -22,7 +25,7 @@ public final class Main extends Activity {
     private SurfaceView screen;
     private Debrid rd;
     private LibVLC engine;
-    private MediaPlayer player;
+    private volatile MediaPlayer player;
     private final Handler clock=new Handler(Looper.getMainLooper());
     private final java.util.concurrent.ExecutorService files=Executors.newSingleThreadExecutor();
     private boolean fullscreen;
@@ -31,12 +34,89 @@ public final class Main extends Activity {
     private long resumeAt;
     private int serial;
 
+    private final java.util.concurrent.ExecutorService playback=Executors.newSingleThreadExecutor();
+    private AudioManager audio;
+    private AudioFocusRequest focus;
+    private boolean focused, resumeOnGain, ducked, external, stopped;
+    private int volume=100;
+    private final BroadcastReceiver noisy=new BroadcastReceiver(){
+        @Override public void onReceive(Context c,Intent i){
+            if(AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(i.getAction())){
+                resumeOnGain=false;
+                if(player!=null&&player.isPlaying())player.pause();
+            }
+        }
+    };
+
+    private void setupAudio(){
+        audio=getSystemService(AudioManager.class);
+        volume=getPreferences(0).getInt("volume",100);
+        AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build();
+        focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(attrs).setWillPauseWhenDucked(true)
+            .setOnAudioFocusChangeListener(this::focusChanged,clock).build();
+        IntentFilter filter=new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(noisy,filter,Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(noisy,filter);
+    }
+
+    private boolean focusAudio(){
+        if(!focused)focused=audio.requestAudioFocus(focus)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        return focused;
+    }
+
+    private void focusChanged(int change){
+        if(player==null)return;
+        if(change==AudioManager.AUDIOFOCUS_GAIN){
+            focused=true;ducked=false;applyVolume();
+            if(resumeOnGain&&!stopped)player.play();
+            resumeOnGain=false;
+        }else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK){
+            ducked=true;applyVolume();
+        }else{
+            focused=false;
+            resumeOnGain=change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT&&(player.isPlaying()||resumeOnGain);
+            if(player.isPlaying())player.pause();
+        }
+    }
+
+    private void applyVolume(){
+        if(player!=null)player.setVolume(ducked?volume/5:volume);
+    }
+
+    private void picture(){
+        if(player==null||!player.isPlaying()||external||isInPictureInPictureMode())return;
+        if(!getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE))return;
+        try{
+            enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(new android.util.Rational(16,9)).build());
+        }catch(IllegalStateException ignored){}
+    }
+    @Override public void onUserLeaveHint(){super.onUserLeaveHint();picture();}
+    @Override public void onPictureInPictureModeChanged(boolean inPip,android.content.res.Configuration config){
+        super.onPictureInPictureModeChanged(inPip,config);
+        web.setVisibility(inPip?View.INVISIBLE:View.VISIBLE);
+        if(inPip)screen.setLayoutParams(new FrameLayout.LayoutParams(-1,-1));
+        else{bars();js("S.resize && S.resize()");}
+    }
+
+    private long delayMicros;
+    private final Runnable syncDelay=()->{
+        MediaPlayer current=player;
+        long value=delayMicros;
+        if(current!=null)playback.execute(()->{
+            if(current==player)current.setSpuDelay(value);
+        });
+    };
+
     private void js(String code){
         runOnUiThread(()->{if(web!=null)web.evaluateJavascript(code,null);});
     }
 
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
+        setupAudio();
         density=getResources().getDisplayMetrics().density;
         FrameLayout frame=new FrameLayout(this);
         screen=new SurfaceView(this);
@@ -84,11 +164,18 @@ public final class Main extends Activity {
         MediaPlayer old=player;
         player=null;
         old.setEventListener(null);
-        old.stop();
+        clock.removeCallbacks(syncDelay);
+        audio.abandonAudioFocusRequest(focus);
+        focused=resumeOnGain=ducked=false;
+        delayMicros=0;
         old.getVLCVout().detachViews();
-        old.release();
-        for(File f:subtitles)f.delete();
+        java.util.List<File> stale=new java.util.ArrayList<>(subtitles);
         subtitles.clear();
+        playback.execute(()->{
+            old.stop();
+            old.release();
+            for(File f:stale)f.delete();
+        });
     }
 
     private void play(String url,long position,int id){
@@ -104,7 +191,14 @@ public final class Main extends Activity {
                 for(int n;(n=in.read(chunk))!=-1;)out.write(chunk,0,n);
             }catch(IOException ex){js("S.end("+id+",true)");return;}
         }
-        if(engine==null)engine=new LibVLC(this);
+        if(!focusAudio()){js("S.end("+id+",true)");return;}
+        if(engine==null){
+            java.util.ArrayList<String> opts=new java.util.ArrayList<>();
+            opts.add("--freetype-color=15976192");
+            opts.add("--freetype-outline-thickness=3");
+            opts.add("--freetype-outline-color=0");
+            engine=new LibVLC(this,opts);
+        }
         MediaPlayer p=new MediaPlayer(engine);
         player=p;
         resumeAt=position;
@@ -115,6 +209,8 @@ public final class Main extends Activity {
             if(player!=p)return;
             switch(e.type){
                 case MediaPlayer.Event.Playing:
+                    if(stopped||!focused){p.pause();break;}
+                    applyVolume();
                     if(resumeAt>0){p.setTime(resumeAt);resumeAt=0;}
                     layout();
                     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -137,6 +233,7 @@ public final class Main extends Activity {
         p.setMedia(media);
         media.release();
         layout();
+        applyVolume();
         p.play();
     }
 
@@ -167,7 +264,7 @@ public final class Main extends Activity {
                 IMedia.VideoTrack t=p.getCurrentVideoTrack();
                 JSONObject data=new JSONObject().put("c",Math.max(0,p.getTime())/1000.0)
                     .put("d",Math.max(0,p.getLength())/1000.0).put("on",p.isPlaying())
-                    .put("gc",p.getSpuDelay()/1000000.0).put("height",t==null?0:t.height)
+                    .put("gc",delayMicros/1000000.0).put("volume",volume).put("rate",p.getRate()).put("height",t==null?0:t.height)
                     .put("fps",t!=null&&t.frameRateDen>0?(double)t.frameRateNum/t.frameRateDen:0)
                     .put("subtitles",tracks(p.getSpuTracks(),IMedia.Track.Type.Text))
                     .put("audiostreams",tracks(p.getAudioTracks(),IMedia.Track.Type.Audio))
@@ -188,6 +285,7 @@ public final class Main extends Activity {
     public final class Bridge {
         @JavascriptInterface public void kutu(float x,float y,float w,float h,float ratio){
             runOnUiThread(()->{
+                if(isInPictureInPictureMode())return;
                 FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(Math.max(1,Math.round(w*density)),Math.max(1,Math.round(h*density)));
                 lp.leftMargin=Math.round(x*density);lp.topMargin=Math.round(y*density);
                 screen.setLayoutParams(lp);
@@ -204,20 +302,32 @@ public final class Main extends Activity {
                 files.execute(()->attachSubtitle(text.getBytes(java.nio.charset.StandardCharsets.UTF_8),id,version,".srt"));
             });
         }
+        @JavascriptInterface public int volume(){return volume;}
         @JavascriptInterface public void control(String kind,double amount){
             runOnUiThread(()->{
                 MediaPlayer p=player;
                 if(p==null)return;
                 switch(kind){
                     case "stop":stopVideo();break;
-                    case "toggle":if(p.isPlaying())p.pause();else p.play();break;
+                    case "toggle":
+                        resumeOnGain=false;
+                        if(p.isPlaying())p.pause();else if(focusAudio())p.play();
+                        break;
+                    case "rate":if(amount>=0.5&&amount<=2)p.setRate((float)amount);break;
+                    case "pip":picture();break;
                     case "seek":p.setTime((long)(amount*1000));break;
-                    case "delay":p.setSpuDelay((long)(amount*1000000));break;
+                    case "delay":
+                        delayMicros=Math.round(amount*1000000);
+                        clock.removeCallbacks(syncDelay);
+                        clock.postDelayed(syncDelay,180);
+                        break;
                     case "sub":subVersion++;p.setSpuTrack((int)amount);break;
                     case "audio":p.setAudioTrack((int)amount);break;
-                    case "volume":p.setVolume((int)amount);break;
+                    case "volume":
+                        volume=Math.max(0,Math.min(100,(int)amount));applyVolume();
+                        getPreferences(0).edit().putInt("volume",volume).apply();break;
                     case "normal":case "zoom":case "stretch16x9":case "original":mode=kind;layout();break;
-                    case "file":
+                    case "file":external=true;
                         startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),8);
                         break;
                 }
@@ -240,7 +350,7 @@ public final class Main extends Activity {
         }
         @JavascriptInterface public void ac(String url){
             if(!url.startsWith("https://"))return;
-            runOnUiThread(()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(ActivityNotFoundException ignored){}});
+            runOnUiThread(()->{try{external=true;startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(ActivityNotFoundException ignored){}});
         }
     }
 
@@ -255,6 +365,7 @@ public final class Main extends Activity {
                 if(player==null||serial!=id||subVersion!=version){f.delete();return;}
                 subtitles.add(f);
                 boolean added=player.addSlave(IMedia.Slave.Type.Subtitle,f.getPath(),true);
+                if(added)clock.postDelayed(syncDelay,250);
                 js("S.attached("+id+","+added+")");
             });
         }catch(IOException e){js("S.attached("+id+",false)");}
@@ -315,10 +426,19 @@ public final class Main extends Activity {
         });
     }
     @Override public void onBackPressed(){web.evaluateJavascript("window.S && S.geri()",v->{if(!"true".equals(v))moveTaskToBack(true);});}
-    @Override protected void onPause(){if(player!=null&&player.isPlaying())player.pause();super.onPause();}
-    @Override protected void onResume(){super.onResume();bars();}
+    @Override protected void onPause(){js("S.save && S.save()");super.onPause();}
+    @Override protected void onStart(){super.onStart();stopped=false;}
+    @Override protected void onStop(){
+        stopped=true;resumeOnGain=false;
+        if(player!=null&&player.isPlaying())player.pause();
+        super.onStop();
+    }
+    @Override protected void onResume(){super.onResume();external=false;bars();}
     @Override protected void onDestroy(){
-        stopVideo();files.shutdownNow();if(engine!=null)engine.release();
+        unregisterReceiver(noisy);
+        stopVideo();files.shutdownNow();
+        if(engine!=null)playback.execute(engine::release);
+        playback.shutdown();
         rd.close();web.destroy();web=null;super.onDestroy();
     }
 }

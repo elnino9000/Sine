@@ -79,6 +79,9 @@ def basla():
     assert tracks.get('sub'), 'Türkçe test altyazısı seçilmedi'
     assert dict(tracks['audio']).get(tracks['selected'])=='en', 'Orijinal ses seçilmedi'
     ekran('video')
+    js("document.querySelectorAll('#alt [data-dl]')[1].click();document.querySelector('[data-m=speed]').click();document.querySelector('[data-rate=\"1.25\"]').click()",2)
+    tracks=js('S.testTracks()')
+    assert tracks['delay']==-0.1 and tracks['rate']==1.25, tracks
     js("document.querySelector('[data-m=ses]').click()",1)
     js("document.querySelector('[data-au]').click()",2)
     tracks=js('S.testTracks()')

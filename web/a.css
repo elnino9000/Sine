@@ -155,3 +155,8 @@ button:focus-visible,[tabindex]:focus-visible{outline:none}
 @media(max-width:365px){.watch{padding-inline:10px}.release{gap:7px;padding-inline:7px}.release em{display:none}}
 @media(min-width:760px){.watch{max-width:900px;margin:auto}.cover i{flex-basis:116px}}
 #subRows .ro div{min-width:0;overflow-wrap:anywhere;font-size:14px}
+.retryBox{display:flex;align-items:center;gap:16px;flex-direction:column;padding:48px 12px;text-align:center}
+.genres,.quick{display:flex;gap:8px;overflow-x:auto;padding:10px 0}
+.quick button,.genres button{background:#231f30;color:#ddc4ff;border-radius:14px;padding:12px;white-space:nowrap;flex-shrink:0}
+.quick button{flex:1;font-size:13px}
+#to{white-space:normal;text-align:center}

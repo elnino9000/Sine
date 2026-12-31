@@ -58,6 +58,20 @@ const Languages=(()=>{
  function format(s){
    return /blu.?ray|b[dr]rip/i.test(s)?'bd':/web.?dl|web.?rip|\bweb\b/i.test(s)?'web':/dvd/i.test(s)?'dvd':/hdtv/i.test(s)?'tv':'';
  }
+ const synced=s=>s.synced===true||s.moviehash_match===true||['h','moviehash'].includes(s.m);
+ function sync(text,sub,fps){
+   const source=sub.fpsMilli/1000;
+   // Correct PAL speed-up only for known film frame rates.
+   const film=n=>Math.abs(n-24)<.05;
+   if(synced(sub)||!(source===25&&film(fps)||fps===25&&film(source)))return text;
+   const stamp=(_,h,m,s,sep,ms)=>{
+     const t=Math.round((((+h*60 + +m)*60 + +s)*1000 + +ms)*source/fps);
+     const two=n=>String(Math.floor(n)).padStart(2,'0');
+     return two(t/3600000)+':'+two(t/60000%60)+':'+two(t/1000%60)+sep+String(t%1000).padStart(3,'0');
+   };
+   return text.replace(/^\d{1,2}:\d\d:\d\d[,.]\d{3}[ \t]*-->[ \t]*\d{1,2}:\d\d:\d\d[,.]\d{3}/gm,line=>
+     line.replace(/(\d{1,2}):(\d\d):(\d\d)([,.])(\d{3})/g,stamp));
+ }
  function ranked(candidates,release,fps){
    const ref=clean(release),tokens=new Set(ref.split(' ').filter(t=>t.length>2));
    const source=format(ref);
@@ -70,7 +84,7 @@ const Languages=(()=>{
      if(fps&&s.fpsMilli)score+=Math.abs(s.fpsMilli/1000-fps)<.08?25:-40;
      if(s.releaseGroup&&ref.endsWith(clean(s.releaseGroup)))score+=20;
      if(s.hearingImpaired===true)score-=2;
-     return {...s,score};
+     return {...s,score:score+(synced(s)?1000:0)};
    }).sort((a,b)=>b.score-a.score);
  }
  async function download(row,signal){
@@ -78,6 +92,6 @@ const Languages=(()=>{
    if(!/\d{1,2}:\d{2}:\d{2}[,.]\d{3}\s*-->/.test(text)||/<html/i.test(text))throw Error();
    return text.replace(/^\uFEFF/,'');
  }
- return {language,audio,original,mediaPath,list,ranked,download};
+ return {language,audio,original,mediaPath,list,ranked,sync,download};
 })();
 if(typeof module!=='undefined')module.exports=Languages;
