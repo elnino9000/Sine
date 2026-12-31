@@ -101,6 +101,10 @@ p = A + '/system/addon-manifest.xml'
 s = oku(p)
 if 'service.sine' not in s:
     yaz(p, degis(s, r'</addons>', '  <addon>service.sine</addon>\n</addons>'))
+# Telefondaki asıl Kodi ile aynı kapıyı paylaşmasın (Hat.java ile aynı sayı).
+q = A + '/system/advancedsettings.xml'
+assert not os.path.exists(q), 'advancedsettings zaten var'
+yaz(q, '<advancedsettings version="1.0"><jsonrpc><tcpport>47391</tcpport></jsonrpc></advancedsettings>\n')
 # Kodi'nin sarma çubuğu yalnızca Kodi'nin kendi ekranı açıkken görünsün; Sine'de kendi çubuğu var.
 q = A + '/addons/skin.estuary/xml/DialogSeekBar.xml'
 yaz(q, oku(q).replace('<window>', '<window>\n\t<visible>!String.IsEmpty(Window(home).Property(sine.kodi))</visible>', 1))

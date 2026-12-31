@@ -44,6 +44,19 @@ def rpc(m, p='{}'):
 
 def basla():
     global ws
+    # Asıl Kodi arkada açıkken de çalışmalı
+    sh('adb install -r -g kodi-x86.apk')
+    sh('adb shell appops set org.xbmc.kodi MANAGE_EXTERNAL_STORAGE allow')
+    sh('adb shell am start -n org.xbmc.kodi/.Splash')
+    for _ in range(40):
+        time.sleep(3)
+        if ':2382 ' in sh('adb shell cat /proc/net/tcp /proc/net/tcp6'):
+            break
+    time.sleep(5)
+    ekran('eski_kodi')
+    yazi('eski Kodi kapıda', ':2382 ' in sh('adb shell cat /proc/net/tcp /proc/net/tcp6'))
+    sh('adb shell input keyevent 3')
+    time.sleep(3)
     yazi('kurulum', sh('adb install -r -g sine-test.apk'))
     sh('adb root')
     time.sleep(3)
@@ -78,6 +91,7 @@ def basla():
         d = js('S.durum()', 3)
         if isinstance(d, dict) and d.get('hat'):
             break
+    yazi('eski Kodi hâlâ açık', bool(sh('adb shell pidof org.xbmc.kodi')), 'açılış perdesi kalktı', js("!document.querySelector('#ilk')"))
     yazi('durum', d)
     time.sleep(8)
     ekran('ana')

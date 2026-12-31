@@ -12,6 +12,8 @@ import java.util.concurrent.LinkedBlockingQueue;
 class Hat {
     interface Dinleyici { void geldi(String json); void durum(boolean bagli); }
 
+    /** Telefondaki asıl Kodi 9090 kullanır; karışmamak için Sine'nin kapısı ayrıdır (arac/yama.py ile aynı). */
+    private static final int KAPI = 47391;
     private final Dinleyici d;
     private final LinkedBlockingQueue<String> giden = new LinkedBlockingQueue<>();
     private volatile boolean calis = true;
@@ -34,7 +36,7 @@ class Hat {
                 Socket k = new Socket();
                 s = k;
                 k.setTcpNoDelay(true);
-                k.connect(new InetSocketAddress("127.0.0.1", 9090), 1500);
+                k.connect(new InetSocketAddress("127.0.0.1", KAPI), 1500);
                 giden.clear();
                 final OutputStream o = k.getOutputStream();
                 yazan = new Thread(() -> {
