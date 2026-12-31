@@ -17,7 +17,7 @@ mkdir -p "$TEMP"/{assets/sine,res/drawable-nodpi,classes,dex,lib}
 cp "$ROOT"/web/* "$TEMP/assets/sine/"
 if [[ -n "${DENEME:-}" ]]; then
   cp film.mp4 "$TEMP/assets/film.mp4"
-  sed -i '/^ana();$/a S.test=()=>oynat({k:"sample",n:"Sine",temporary:true},true,"file:///data/user/0/tv.sine.app/files/film.mp4");' "$TEMP/assets/sine/a.js"
+  sed -i "/^ana();$/r $ROOT/deneme/player.js" "$TEMP/assets/sine/a.js"
 fi
 cp "$ROOT/arac/simge/xxxhdpi.png" "$TEMP/res/drawable-nodpi/sine.png"
 unzip -q "$VLC" classes.jar "jni/$ABI/*" -d "$TEMP"

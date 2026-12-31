@@ -70,6 +70,7 @@ const Debrid = (()=>{
         const f=options.find(f=>f.id===item.fileId)||
           (matches.length===1?matches[0]:await choose(options));
         check();
+        item.filename=f.path.split("/").pop();
         item.link=state.links[files.indexOf(f)];
         if(!item.link)throw Error('Dosya bağlantısı yok.');
         show('Oynatma bağlantısı alınıyor…');

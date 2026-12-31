@@ -71,7 +71,18 @@ def basla():
             break
     yazi('Oynatıcı',state)
     assert state.get('ready') and state.get('time',0)>1, "video başlamadı"
+    for _ in range(12):
+        tracks=js('S.testTracks()',1)
+        if tracks.get('sub') and dict(tracks['audio']).get(tracks['selected'])=='en':
+            break
+    yazi('Ses ve altyazı',tracks)
+    assert tracks.get('sub'), 'Türkçe test altyazısı seçilmedi'
+    assert dict(tracks['audio']).get(tracks['selected'])=='en', 'Orijinal ses seçilmedi'
     ekran('video')
+    js("document.querySelector('[data-m=ses]').click()",1)
+    js("document.querySelector('[data-au]').click()",2)
+    tracks=js('S.testTracks()')
+    assert dict(tracks['audio']).get(tracks['selected'])=='tr', 'Elle ses seçimi korunmadı'
     js("document.querySelector('[data-m=dah]').click()",1)
     ekran('goruntu')
     js("document.querySelector('[data-mode=zoom]').click()",1)

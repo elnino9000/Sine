@@ -87,6 +87,8 @@ public final class Main extends Activity {
         old.stop();
         old.getVLCVout().detachViews();
         old.release();
+        for(File f:subtitles)f.delete();
+        subtitles.clear();
     }
 
     private void play(String url,long position,int id){
@@ -138,10 +140,22 @@ public final class Main extends Activity {
         p.play();
     }
 
-    private JSONArray tracks(MediaPlayer.TrackDescription[] values)throws JSONException{
+    private JSONArray tracks(MediaPlayer.TrackDescription[] values,int kind)throws JSONException{
         JSONArray a=new JSONArray();
-        if(values!=null)for(MediaPlayer.TrackDescription t:values)if(t.id>=0)
-            a.put(new JSONObject().put("index",t.id).put("name",t.name));
+        IMedia media=player.getMedia();
+        try{
+            if(values!=null)for(MediaPlayer.TrackDescription t:values)if(t.id>=0){
+                JSONObject info=new JSONObject().put("index",t.id).put("name",t.name);
+                if(media!=null)for(int i=0;i<media.getTrackCount();i++){
+                    IMedia.Track tr=media.getTrack(i);
+                    if(tr!=null&&tr.type==kind&&tr.id==t.id){
+                        info.put("language",tr.language).put("codec",tr.codec);
+                        break;
+                    }
+                }
+                a.put(info);
+            }
+        }finally{if(media!=null)media.release();}
         return a;
     }
 
@@ -154,7 +168,9 @@ public final class Main extends Activity {
                 JSONObject data=new JSONObject().put("c",Math.max(0,p.getTime())/1000.0)
                     .put("d",Math.max(0,p.getLength())/1000.0).put("on",p.isPlaying())
                     .put("gc",p.getSpuDelay()/1000000.0).put("height",t==null?0:t.height)
-                    .put("subtitles",tracks(p.getSpuTracks())).put("audiostreams",tracks(p.getAudioTracks()))
+                    .put("fps",t!=null&&t.frameRateDen>0?(double)t.frameRateNum/t.frameRateDen:0)
+                    .put("subtitles",tracks(p.getSpuTracks(),IMedia.Track.Type.Text))
+                    .put("audiostreams",tracks(p.getAudioTracks(),IMedia.Track.Type.Audio))
                     .put("subtitleenabled",p.getSpuTrack()>=0)
                     .put("currentsubtitle",new JSONObject().put("index",p.getSpuTrack()))
                     .put("currentaudiostream",new JSONObject().put("index",p.getAudioTrack()));
@@ -180,6 +196,14 @@ public final class Main extends Activity {
         @JavascriptInterface public void start(String url,long position,int id){
             runOnUiThread(()->play(url,position,id));
         }
+        @JavascriptInterface public void subtitle(String text,int id){
+            if(text==null||text.length()>4194304||!text.contains("-->"))return;
+            runOnUiThread(()->{
+                if(id!=serial||player==null)return;
+                int version=++subVersion;
+                files.execute(()->attachSubtitle(text.getBytes(java.nio.charset.StandardCharsets.UTF_8),id,version,".srt"));
+            });
+        }
         @JavascriptInterface public void control(String kind,double amount){
             runOnUiThread(()->{
                 MediaPlayer p=player;
@@ -189,7 +213,7 @@ public final class Main extends Activity {
                     case "toggle":if(p.isPlaying())p.pause();else p.play();break;
                     case "seek":p.setTime((long)(amount*1000));break;
                     case "delay":p.setSpuDelay((long)(amount*1000000));break;
-                    case "sub":p.setSpuTrack((int)amount);break;
+                    case "sub":subVersion++;p.setSpuTrack((int)amount);break;
                     case "audio":p.setAudioTrack((int)amount);break;
                     case "volume":p.setVolume((int)amount);break;
                     case "normal":case "zoom":case "stretch16x9":case "original":mode=kind;layout();break;
@@ -220,18 +244,74 @@ public final class Main extends Activity {
         }
     }
 
+    private int subVersion;
+    private final java.util.List<File> subtitles=new java.util.ArrayList<>();
+
+    private void attachSubtitle(byte[] bytes,int id,int version,String extension){
+        try{
+            File f=File.createTempFile("sine-",extension,getCacheDir());
+            try(OutputStream out=new FileOutputStream(f)){out.write(bytes);}
+            runOnUiThread(()->{
+                if(player==null||serial!=id||subVersion!=version){f.delete();return;}
+                subtitles.add(f);
+                boolean added=player.addSlave(IMedia.Slave.Type.Subtitle,f.getPath(),true);
+                js("S.attached("+id+","+added+")");
+            });
+        }catch(IOException e){js("S.attached("+id+",false)");}
+    }
+
+    private static byte[] readSub(InputStream stream,int max)throws IOException{
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        byte[] chunk=new byte[8192];
+        for(int n;(n=stream.read(chunk))!=-1;){
+            if(out.size()+n>max)throw new IOException();
+            out.write(chunk,0,n);
+        }
+        return out.toByteArray();
+    }
+
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request!=8||result!=RESULT_OK||data==null||data.getData()==null)return;
-        MediaPlayer current=player;
+        if(request!=8||result!=RESULT_OK||data==null||data.getData()==null||player==null)return;
+        int id=serial,version=++subVersion;
         files.execute(()->{
-            File f=new File(getCacheDir(),"subtitle.srt");
-            try(InputStream in=getContentResolver().openInputStream(data.getData());OutputStream out=new FileOutputStream(f)){
-                byte[] buf=new byte[8192];
-                int total=0;
-                for(int n;(n=in.read(buf))!=-1;){if((total+=n)>8388608)return;out.write(buf,0,n);}
-            }catch(Exception e){return;}
-            runOnUiThread(()->{if(current!=null&&player==current)current.addSlave(IMedia.Slave.Type.Subtitle,f.getPath(),true);});
+            try(BufferedInputStream in=new BufferedInputStream(getContentResolver().openInputStream(data.getData()))){
+                in.mark(4);
+                boolean zip=in.read()=='P'&&in.read()=='K';
+                in.reset();
+                if(!zip){
+                    byte[] bytes=readSub(in,4194304);
+                    String header=new String(bytes,0,Math.min(100,bytes.length),"UTF-8");
+                    if(header.contains("WEBVTT"))attachSubtitle(bytes,id,version,".vtt");
+                    else if(header.contains("[Script Info]"))attachSubtitle(bytes,id,version,".ass");
+                    else attachSubtitle(bytes,id,version,".srt");
+                    return;
+                }
+                java.util.List<String> names=new java.util.ArrayList<>();
+                java.util.List<byte[]> entries=new java.util.ArrayList<>();
+                try(java.util.zip.ZipInputStream z=new java.util.zip.ZipInputStream(in)){
+                    int remaining=16777216,count=0;
+                    for(java.util.zip.ZipEntry entry;(entry=z.getNextEntry())!=null;){
+                        if(++count>150)throw new IOException();
+                        byte[] bytes=readSub(z,Math.min(remaining,4194304));
+                        remaining-=bytes.length;
+                        String name=entry.getName();
+                        if(!entry.isDirectory()&&name.matches("(?i).+\\.(srt|ass|vtt)$")){
+                            names.add(new File(name).getName());
+                            entries.add(bytes);
+                        }
+                    }
+                }
+                if(names.isEmpty())throw new IOException();
+                runOnUiThread(()->{
+                    if(player==null||serial!=id||subVersion!=version)return;
+                    android.content.DialogInterface.OnClickListener pick=(d,n)->files.execute(()->
+                        attachSubtitle(entries.get(n),id,version,names.get(n).substring(names.get(n).length()-4)));
+                    if(names.size()==1)pick.onClick(null,0);
+                    else new android.app.AlertDialog.Builder(this).setTitle("Altyazı")
+                        .setItems(names.toArray(new String[0]),pick).show();
+                });
+            }catch(Exception e){js("S.attached("+id+",false)");}
         });
     }
     @Override public void onBackPressed(){web.evaluateJavascript("window.S && S.geri()",v->{if(!"true".equals(v))moveTaskToBack(true);});}
