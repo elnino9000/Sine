@@ -1,0 +1,55 @@
+name: Sine APK
+on:
+  push: { branches: [main] }
+  workflow_dispatch: {}
+permissions: { contents: write }
+concurrency: { group: apk, cancel-in-progress: true }
+env: { SURUM: "21.3" }
+jobs:
+  derle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      # İmza anahtarı burada bir kez üretilir ve GitHub'ın kapalı önbelleğinde durur; depoya girmez.
+      - uses: actions/cache@v4
+        with: { path: ~/.sine-imza, key: sine-imza-v1 }
+      - name: İmza anahtarı
+        run: |
+          D=~/.sine-imza; mkdir -p $D
+          if [ ! -f $D/sine.jks ]; then
+            openssl rand -hex 24 > $D/sifre
+            keytool -genkeypair -keystore $D/sine.jks -storepass:file $D/sifre -keypass:file $D/sifre -alias sine -keyalg RSA -keysize 2048 -validity 12000 -dname CN=Sine
+          fi
+          echo "::add-mask::$(cat $D/sifre)"; echo "IMZA_DOSYA=$D/sine.jks" >> $GITHUB_ENV; echo "IMZA_SIFRE=$(cat $D/sifre)" >> $GITHUB_ENV
+      - name: Kodi ve araçları indir
+        run: |
+          curl -fsSL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
+          for m in arm64-v8a x86; do curl -fsSL --retry 4 -o kodi-$m.apk https://mirrors.kodi.tv/releases/android/$m/kodi-$SURUM-Omega-$m.apk || echo "yok: $m"; done
+          ls -la *.apk; sha256sum *.apk
+      - name: Sine'yi derle
+        run: |
+          export APKTOOL=$PWD/apktool.jar
+          bash arac/derle.sh kodi-arm64-v8a.apk Sine.apk 2>&1 | tee derleme.txt
+          if [ -f kodi-x86.apk ]; then bash arac/derle.sh kodi-x86.apk sine-test.apk; fi
+      - uses: actions/upload-artifact@v4
+        with: { name: Sine, path: Sine.apk }
+      - name: Sanal telefonu hazırla
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          sudo apt-get install -y -q ffmpeg imagemagick >/dev/null; pip install -q websocket-client
+          ffmpeg -loglevel error -f lavfi -i testsrc2=s=1280x720:r=24:d=200 -f lavfi -i sine=440:d=200 -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac film.mp4
+      - name: Sanal telefonda dene
+        uses: reactivecircus/android-emulator-runner@v2
+        continue-on-error: true
+        with: { api-level: 30, target: google_apis, arch: x86_64, profile: pixel_5, ram-size: 4096M, emulator-options: "-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim", script: "timeout 800 python3 deneme/dene.py" }
+      - name: Sonuçları kaydet
+        if: always()
+        run: |
+          mkdir -p sonuc; cp derleme.txt sonuc/ 2>/dev/null || true; cd sonuc
+          for f in *.png; do [ -f "$f" ] && convert "$f" -resize 40% "${f%.png}.jpg" && rm "$f"; done
+          git init -q -b sonuc .; git config user.name sine; git config user.email sine@users.noreply.github.com; git add -A; git commit -qm "Deneme ${{ github.run_number }}" || exit 0
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} sonuc

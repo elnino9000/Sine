@@ -1,0 +1,77 @@
+"""Açılmış Kodi paketini Sine'ye çevirir: ad, kimlik, simge, ek ekran."""
+import os
+import re
+import shutil
+import sys
+
+K, KOK = sys.argv[1], os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+YENI = 'tv.sine.app'
+
+
+def oku(p):
+    return open(p, encoding='utf-8').read()
+
+
+def yaz(p, s):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    open(p, 'w', encoding='utf-8').write(s)
+
+
+def degis(s, a, b):
+    s, n = re.subn(a, b, s)
+    assert n, 'beklenen yer bulunamadı: ' + a
+    return s
+
+
+p = K + '/AndroidManifest.xml'
+s = oku(p)
+# Sınıf adları Kodi'nin kalır, yalnızca uygulamanın kimliği değişir; yanındaki Kodi'ye dokunmaz.
+s = re.sub(r'android:name="\.', 'android:name="org.xbmc.kodi.', s)
+s = degis(s, r'package="org\.xbmc\.kodi"', 'package="%s"' % YENI)
+s = degis(s, r'android:authorities="org\.xbmc\.kodi', 'android:authorities="' + YENI)
+s = re.sub(r'<uses-permission android:name="android\.permission\.(BLUETOOTH|RECEIVE_BOOT_COMPLETED|RECORD_AUDIO)"\s*/>', '', s)
+s = re.sub(r'<category android:name="android\.intent\.category\.LEANBACK_LAUNCHER"\s*/>', '', s)
+if 'usesCleartextTraffic' not in s:
+    s = degis(s, r'<application\b', '<application android:usesCleartextTraffic="true"')
+s = degis(s, r'</application>', '<provider android:name="tv.sine.Baslat" android:authorities="%s.baslat" android:exported="false" android:initOrder="1000"/></application>' % YENI)
+yaz(p, s)
+
+n = 0
+for kok, _, dosyalar in os.walk(K + '/res'):
+    if 'strings.xml' in dosyalar:
+        q = os.path.join(kok, 'strings.xml')
+        t = oku(q)
+        y = re.sub(r'(<string name="app_name">)[^<]*', r'\1Sine', t)
+        n += t != y
+        yaz(q, y)
+assert n, 'uygulama adı'
+for boy in ('mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'):
+    for k in os.listdir(K + '/res'):
+        if re.match(r'mipmap-%s(-v\d+)?$' % boy, k) and os.path.exists('%s/res/%s/ic_launcher.png' % (K, k)):
+            shutil.copy('%s/arac/simge/%s.png' % (KOK, boy), '%s/res/%s/ic_launcher.png' % (K, k))
+os.makedirs(K + '/res/mipmap-xxxhdpi', exist_ok=True)
+shutil.copy(KOK + '/arac/simge/on.png', K + '/res/mipmap-xxxhdpi/sine_on.png')
+for k in os.listdir(K + '/res'):
+    if k.startswith('mipmap-anydpi') and os.path.exists('%s/res/%s/ic_launcher.xml' % (K, k)):
+        yaz('%s/res/%s/ic_launcher.xml' % (K, k), '<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@android:color/black"/><foreground android:drawable="@mipmap/sine_on"/></adaptive-icon>\n')
+
+# Video yeri dik ekranın değil, Kodi'nin yatay çiziminin ölçüsüyle hesaplansın.
+bulundu = 0
+for k in sorted(os.listdir(K)):
+    q = '%s/%s/org/xbmc/kodi/Main.smali' % (K, k)
+    if k.startswith('smali') and os.path.exists(q):
+        t, m = re.subn(r'\.method public getDisplayRect\(\)Landroid/graphics/Rect;.*?\.end method',
+                       '.method public getDisplayRect()Landroid/graphics/Rect;\n    .locals 1\n    invoke-static {}, Ltv/sine/Ekran;->alan()Landroid/graphics/Rect;\n    move-result-object v0\n    return-object v0\n.end method', oku(q), flags=re.S)
+        bulundu += m
+        yaz(q, t)
+assert bulundu == 1, 'getDisplayRect'
+
+A = K + '/assets'
+shutil.rmtree(A + '/sine', ignore_errors=True)
+shutil.copytree(KOK + '/web', A + '/sine')
+shutil.copytree(KOK + '/kodi/service.sine', A + '/addons/service.sine', dirs_exist_ok=True)
+p = A + '/system/addon-manifest.xml'
+s = oku(p)
+if 'service.sine' not in s:
+    yaz(p, degis(s, r'</addons>', '  <addon>service.sine</addon>\n</addons>'))
+print('yama tamam')
