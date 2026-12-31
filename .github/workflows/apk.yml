@@ -4,7 +4,7 @@ on:
   workflow_dispatch: {}
 permissions: { contents: write }
 concurrency: { group: apk, cancel-in-progress: true }
-env: { SURUM: "21.3" }
+
 jobs:
   derle:
     runs-on: ubuntu-latest
@@ -24,16 +24,12 @@ jobs:
             keytool -genkeypair -keystore $D/sine.jks -storepass:file $D/sifre -keypass:file $D/sifre -alias sine -keyalg RSA -keysize 2048 -validity 12000 -dname CN=Sine
           fi
           echo "::add-mask::$(cat $D/sifre)"; echo "IMZA_DOSYA=$D/sine.jks" >> $GITHUB_ENV; echo "IMZA_SIFRE=$(cat $D/sifre)" >> $GITHUB_ENV
-      - name: Kodi ve araçları indir
+      - name: Sine ve libVLC
         run: |
-          curl -fsSL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
-          for m in arm64-v8a x86; do curl -fsSL --retry 4 -o kodi-$m.apk https://mirrors.kodi.tv/releases/android/$m/kodi-$SURUM-Omega-$m.apk || echo "yok: $m"; done
-          ls -la *.apk; sha256sum *.apk
-      - name: Sine'yi derle
-        run: |
-          export APKTOOL=$PWD/apktool.jar
-          bash arac/derle.sh kodi-arm64-v8a.apk Sine.apk 2>&1 | tee derleme.txt
-          if [ -f kodi-x86.apk ]; then DENEME=1 bash arac/derle.sh kodi-x86.apk sine-test.apk; fi
+          node --test deneme/*.test.js
+          export VLC_AAR="$RUNNER_TEMP/vlc.aar"
+          bash arac/derle.sh Sine.apk 2>&1 | tee derleme.txt
+          DENEME=1 bash arac/derle.sh sine-test.apk
       - uses: actions/upload-artifact@v4
         with: { name: Sine, path: Sine.apk }
       - name: Sanal telefonu hazırla
@@ -41,10 +37,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           sudo apt-get install -y -q ffmpeg imagemagick >/dev/null; pip install -q websocket-client
-          ffmpeg -loglevel error -f lavfi -i testsrc2=s=1280x720:r=24:d=200 -f lavfi -i sine=440:d=200 -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac film.mp4
+          ffmpeg -loglevel error -f lavfi -i testsrc2=s=1280x720:r=24:d=60 -f lavfi -i sine=440:d=60 -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac film.mp4
       - name: Sanal telefonda dene
         uses: reactivecircus/android-emulator-runner@v2
-        continue-on-error: true
         with: { api-level: 30, target: google_apis, arch: x86_64, profile: pixel_5, ram-size: 4096M, emulator-options: "-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim", script: "timeout 800 python3 deneme/dene.py" }
       - name: Sonuçları kaydet
         if: always()
@@ -58,4 +53,4 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           [ -f basarili ] || { echo "Deneme tamamlanmadı, yayımlanmadı"; exit 1; }
-          gh release create "v1.0.${{ github.run_number }}" Sine.apk --title "Sine 1.0.${{ github.run_number }}" --notes "Android 11 ve üstü, 64 bit telefonlar için. Kodi 21.3 tabanlıdır, Kodi Vakfı ile bağlantısı yoktur." --latest
+          gh release create "v1.0.${{ github.run_number }}" Sine.apk --title "Sine 1.0.${{ github.run_number }}" --notes "Android 11+ ARM64. Bağımsız libVLC oynatıcı, kapaklı kaynak listesi, otomatik tarama ve sıralı sezonlar." --latest

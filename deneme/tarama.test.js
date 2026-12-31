@@ -19,8 +19,8 @@ test('paralel tarama, zaman aşımı, aynı pakette ayrı dosyalar', async()=>{
  const [rows,n,errors]=updates.at(-1);
  assert.equal(n,4);
  assert.equal(rows.length,2);
- assert.equal(rows[0].hosts.size,2);
- assert.equal(rows[1].file,1);
+ assert.equal(rows[1].hosts.size,2);
+ assert.equal(rows[0].file,1);
  assert.deepEqual(errors,[4,1]);
  assert.ok(updates[1][0].length);
 });
@@ -36,4 +36,20 @@ test('configured streams reject external hosts and setup prompts',async()=>{
  assert.deepEqual(stats,[1,'HTTP 403']);
  assert.equal(rows.length,1);
  assert.equal(rows[0].quality,1080);
+});
+test('çözünürlük ve boyut paylaşan sayısından önce gelir',async()=>{
+ const titles=['720p 25 GB 👤 900','1080p 850 MB','4K WEB HDR 4 GB','1080p 1,25 GB','2160p 19.38 GB'];
+ global.fetch=async()=>({ok:true,json:async()=>({streams:titles.map((title,i)=>({title,infoHash:String(i).repeat(40)}))})});
+ let rows;
+ await tara(['https://test.example/manifest.json'],'stream/movie/tt123.json',new AbortController().signal,r=>rows=r);
+ assert.deepEqual(rows.map(r=>r.title),[4,2,3,1,0].map(i=>titles[i]));
+ assert.equal(rows.at(-1).seeds,900);
+});
+test('sezonlar ve bölümler artan sırada',()=>{
+ const {episodes}=require('../web/tarama');
+ assert.deepEqual(episodes([[2,3],[1,10],[0,1],[1,2],[1,2],[1,1]].map(([season,episode])=>({season,episode}))),[[1,[1,2,10]],[2,[3]]]);
+});
+test('paket boyutu yerine seçilen dosya',async()=>{
+ global.fetch=async()=>({ok:true,json:async()=>({streams:[{infoHash:'d'.repeat(40),title:'Pack 190GB · 1080p 👤 1 💾 2.52 GB'}]})});
+ await tara(['https://test.example/manifest.json'],'stream/movie/tt123.json',new AbortController().signal,rows=>assert.equal(rows[0].bytes,2.52*1024**3));
 });

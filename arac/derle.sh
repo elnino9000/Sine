@@ -1,16 +1,32 @@
 #!/bin/bash
-# derle.sh <kodi.apk> <çıktı.apk>   İmza: $IMZA_DOSYA ve $IMZA_SIFRE (depoda tutulmaz)
 set -euo pipefail
-KOK="$(cd "$(dirname "$0")/.." && pwd)"; I=$(mktemp -d)
-BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1); AJ=$(ls -d "$ANDROID_HOME"/platforms/android-3[4-6] | sort -V | tail -1)/android.jar
-java -jar "$APKTOOL" d -f -o "$I/k" "$1"
-python3 "$KOK/arac/yama.py" "$I/k"
-mkdir -p "$I/s" "$I/d"
-javac -nowarn --release 11 -classpath "$AJ" -d "$I/s" "$KOK"/java/tv/sine/*.java
-"$BT/d8" --lib "$AJ" --min-api 26 --output "$I/d" $(find "$I/s" -name '*.class')
-java -jar "$APKTOOL" b "$I/k" -o "$I/a.apk"
-N=$(unzip -l "$I/a.apk" | grep -c ' classes[0-9]*\.dex$')
-mv "$I/d/classes.dex" "$I/classes$((N+1)).dex"; (cd "$I" && zip -q a.apk "classes$((N+1)).dex")
-"$BT/zipalign" -f -p 4 "$I/a.apk" "$I/b.apk"
-"$BT/apksigner" sign --ks "$IMZA_DOSYA" --ks-pass env:IMZA_SIFRE --out "$2" "$I/b.apk"
-"$BT/apksigner" verify "$2"; "$BT/aapt2" dump badging "$2" | grep -E "^package|application-label:|native-code"; ls -la "$2"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TEMP=$(mktemp -d)
+BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+AJ=$(ls -d "$ANDROID_HOME"/platforms/android-3[4-6] | sort -V | tail -1)/android.jar
+N="${GITHUB_RUN_NUMBER:-14}"
+ABI=arm64-v8a
+FLAGS=()
+if [[ -n "${DENEME:-}" ]]; then ABI=x86_64; FLAGS+=(--debug-mode); fi
+VLC="${VLC_AAR:-$TEMP/vlc.aar}"
+if [[ ! -f "$VLC" ]]; then
+  curl -fLsS --retry 3 https://repo.maven.apache.org/maven2/org/videolan/android/libvlc-all/3.6.5/libvlc-all-3.6.5.aar -o "$VLC"
+fi
+echo "6a15a1f7acd0738a31acce0c7e5eb6f5f340b62e6b64d8f83df547da56a44b47  $VLC" | sha256sum -c -
+mkdir -p "$TEMP"/{assets/sine,res/drawable-nodpi,classes,dex,lib}
+cp "$ROOT"/web/* "$TEMP/assets/sine/"
+if [[ -n "${DENEME:-}" ]]; then
+  sed -i '/^ana();$/a S.test=()=>oynat({k:"sample",n:"Sine",temporary:true},true,"file:///data/user/0/tv.sine.app/files/film.mp4");' "$TEMP/assets/sine/a.js"
+fi
+cp "$ROOT/arac/simge/xxxhdpi.png" "$TEMP/res/drawable-nodpi/sine.png"
+unzip -q "$VLC" classes.jar "jni/$ABI/*" -d "$TEMP"
+mv "$TEMP/jni/$ABI" "$TEMP/lib/"
+"$BT/aapt2" compile --dir "$TEMP/res" -o "$TEMP/resources.zip"
+"$BT/aapt2" link -I "$AJ" --manifest "$ROOT/arac/AndroidManifest.xml" --min-sdk-version 30 --target-sdk-version 34 --version-code "$((2103000+N))" --version-name "1.0.$N" "${FLAGS[@]}" -A "$TEMP/assets" -o "$TEMP/base.apk" "$TEMP/resources.zip"
+javac -nowarn --release 11 -classpath "$AJ:$TEMP/classes.jar" -d "$TEMP/classes" "$ROOT"/java/tv/sine/*.java
+"$BT/d8" --lib "$AJ" --min-api 30 --output "$TEMP/dex" "$TEMP/classes.jar" $(find "$TEMP/classes" -name '*.class')
+(cd "$TEMP"; zip -qr base.apk lib; cd dex; zip -q ../base.apk classes*.dex)
+"$BT/zipalign" -f 4 "$TEMP/base.apk" "$TEMP/ready.apk"
+"$BT/apksigner" sign --ks "$IMZA_DOSYA" --ks-pass env:IMZA_SIFRE --out "$1" "$TEMP/ready.apk"
+"$BT/apksigner" verify "$1"
+"$BT/aapt2" dump badging "$1" | grep -E "^package|^native-code"

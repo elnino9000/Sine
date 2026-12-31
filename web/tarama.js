@@ -10,6 +10,41 @@ const Tarama = (() => {
     return u.href.slice(0, -'manifest.json'.length);
   }
 
+  function metadata(s,title){
+    const raw=[s.name,s.title,s.description,s.behaviorHints?.filename].filter(v=>typeof v==='string').join(' ')||title;
+    const q=/(?:^|[^0-9])(2160|1080|720|576|480|360)[pi]?(?![0-9])/i.exec(raw);
+    const quality=/\b(4k|uhd)\b/i.test(raw)?2160:Number(q?.[1]||0);
+    const size=/💾\s*(\d+(?:[.,]\d+)?)\s*([KMGT])i?B\b/i.exec(raw)||/(\d+(?:[.,]\d+)?)\s*([KMGT])i?B\b/i.exec(raw);
+    const bytes=Number(s.behaviorHints?.videoSize)>0?Number(s.behaviorHints.videoSize):
+      size?Number(size[1].replace(',','.'))*1024**(' KMGT'.indexOf(size[2].toUpperCase())):0;
+    const peers=/(?:👤|seeders?\s*[:=]?)\s*([\d,]+)/iu.exec(raw);
+    const seeds=Number(peers?.[1].replace(/,/g,'')||s.seeders||0)||0;
+    const tags=[
+      /\b(?:hd)?cam(?:rip)?\b/i.test(raw)?'CAM':/\b(?:hdts|telesync)\b/i.test(raw)?'TS':
+      /blu[ .-]?ray|bdrip/i.test(raw)?'BluRay':/\bweb/i.test(raw)?'WEB':'',
+      /\b(?:dv|dolby[ .-]?vision)\b/i.test(raw)?'DV':'',
+      /hdr10\+/i.test(raw)?'HDR10+':/hdr/i.test(raw)?'HDR':'',
+      /(?:hevc|[hx][ .-]?265)/i.test(raw)?'HEVC':/(?:avc|[hx][ .-]?264)/i.test(raw)?'AVC':'',
+      /atmos/i.test(raw)?'Atmos':'',
+      /🇹🇷|\b(?:turkish|türkçe|tur)\b/i.test(raw)?'TR':''
+    ].filter(Boolean);
+    return {quality,bytes,seeds,tags};
+  }
+  function combine(a,b){
+    return {...a,bytes:a.bytes||b.bytes,quality:a.quality||b.quality,
+      filename:a.filename||b.filename,seeds:Math.max(a.seeds,b.seeds),
+      tags:a.tags.length>=b.tags.length?a.tags:b.tags,hosts:new Set([...a.hosts,...b.hosts])};
+  }
+  function episodes(videos){
+    const groups=new Map();
+    for(const v of videos){
+      const s=Number(v.season),e=Number(v.episode);
+      if(!Number.isInteger(s)||!Number.isInteger(e)||s<1||e<1)continue;
+      if(!groups.has(s))groups.set(s,new Set());
+      groups.get(s).add(e);
+    }
+    return [...groups].sort(([a],[b])=>a-b).map(([s,set])=>[s,[...set].sort((a,b)=>a-b)]);
+  }
   function birlestir(map, streams, base) {
     const {host,origin,pathname}=new URL(base);
     const ids=new Set();
@@ -18,8 +53,7 @@ const Tarama = (() => {
       if(!s)continue;
       const title = [s.name, s.title, s.description].filter(t=>typeof t==='string')
         .join(' ').replace(/\s+/g,' ').trim().slice(0,300) || (typeof s.infoHash==='string'?s.infoHash:'Video');
-      const quality = /\b(2160|1080|720|480)p?\b/i.exec(title)?.[1] ||
-        (/\b4k\b/i.test(title) ? '2160' : '0');
+      const meta=metadata(s,title);
       if(s.streamData?.error||s.externalUrl||/kindly configure|requires you to reconfigure|please configure/i.test(title)){
         setup=true;
         continue;
@@ -31,15 +65,15 @@ const Tarama = (() => {
         if(u.origin!==origin||u.username||u.password||u.hash)continue;
         const key='url:'+u.href;
         ids.add(key);
-        map.set(key,{direct:u.href,title,quality:Number(quality),hosts:new Set([host]),seeds:0});
+        map.set(key,{direct:u.href,title,...meta,hosts:new Set([host])});
         continue;
       }
       const hash=s.infoHash.toLowerCase(),file=s.fileIdx??'';
       if(file!==''&&(!Number.isSafeInteger(file)||file<0))continue;
       const id=hash+':'+file;
       ids.add(id);
-      if (!map.has(id)) map.set(id,{hash,file,title,filename:s.behaviorHints?.filename,seeds:Number(/👤\s*(\d+)/u.exec(title)?.[1]||0),quality:Number(quality),hosts:new Set()});
-      map.get(id).hosts.add(host);
+      const row={hash,file,title,filename:s.behaviorHints?.filename,...meta,hosts:new Set([host])};
+      map.set(id,map.has(id)?combine(map.get(id),row):row);
     }
     return ids.size|| (setup?'kurulum gerekli':streams.length?'uyumsuz':'0');
   }
@@ -89,8 +123,7 @@ const Tarama = (() => {
       const match=indexed.get(row.hash);
       if(row.file===''&&match)continue;
       const other=match===row?map.get(row.hash+':'):null;
-      rows.push(other?{...row,hosts:new Set([...row.hosts,...other.hosts]),
-        seeds:Math.max(row.seeds,other.seeds)}:row);
+      rows.push(other?combine(row,other):row);
     }
     return rows;
   }
@@ -116,11 +149,11 @@ const Tarama = (() => {
           signal.removeEventListener('abort',stop);
         }
         if (!signal.aborted) update(merged(map).sort((a,b)=>
-          b.hosts.size-a.hosts.size || b.seeds-a.seeds || b.quality-a.quality || a.title.localeCompare(b.title)),++done,failed,stats.slice());
+          b.quality-a.quality || b.bytes-a.bytes || b.seeds-a.seeds || a.title.localeCompare(b.title)),++done,failed,stats.slice());
       }
     }
     await Promise.all(Array.from({length:4},worker));
   }
-  return {adres,tara};
+  return {adres,tara,episodes};
 })();
 if(typeof module!=='undefined') module.exports=Tarama;

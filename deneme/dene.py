@@ -38,41 +38,14 @@ def js(k, bekle=0):
             return r['result'].get('result', {}).get('value', r['result'])
 
 
-def rpc(m, p='{}'):
-    return js("new Promise(r=>{const i='t'+Math.random(),o=S.al;S.al=t=>{const j=JSON.parse(t);if(j.id===i){S.al=o;r(j.result||j.error)}else o(t)};Android.gonder(JSON.stringify({jsonrpc:'2.0',id:i,method:'%s',params:%s}))})" % (m, p))
-
-
 def basla():
     global ws
-    # Asıl Kodi arkada açıkken de çalışmalı
-    sh('adb install -r -g kodi-x86.apk')
-    sh('adb shell appops set org.xbmc.kodi MANAGE_EXTERNAL_STORAGE allow')
-    sh('adb shell am start -n org.xbmc.kodi/.Splash')
-    for _ in range(40):
-        time.sleep(3)
-        if ':2382 ' in sh('adb shell cat /proc/net/tcp /proc/net/tcp6'):
-            break
-    time.sleep(5)
-    ekran('eski_kodi')
-    yazi('eski Kodi kapıda', ':2382 ' in sh('adb shell cat /proc/net/tcp /proc/net/tcp6'))
-    sh('adb shell input keyevent 3')
-    time.sleep(3)
-    yazi('kurulum', sh('adb install -r -g sine-test.apk'))
-    sh('adb root')
-    time.sleep(3)
-    sh('adb wait-for-device')
-    sh('adb shell appops set %s MANAGE_EXTERNAL_STORAGE allow' % P)
-    sh('adb shell mkdir -p %s/.kodi/addons /sdcard/Movies' % V)
-    sh('adb shell touch %s/deneme' % V)
-    sh('adb push film.mp4 /sdcard/Movies/film.mp4')
-    kim = sh('adb shell stat -c %%u /data/data/%s' % P)
-    sh('adb shell chown -R %s:ext_data_rw /data/media/0/Android/data/%s/files' % (kim, P))
+    subprocess.run(['adb','install','-r','sine-test.apk'],check=True)
+    subprocess.run(['adb','shell','run-as',P,'mkdir','-p','files'],check=True)
+    with open('film.mp4','rb') as film:
+        subprocess.run(['adb','exec-in','run-as',P,'sh','-c',"'cat > files/film.mp4'"],stdin=film,check=True)
     sh('adb logcat -c')
-    sh('adb shell settings put secure show_ime_with_hard_keyboard 1')
-    sh('adb shell am start -n %s/org.xbmc.kodi.Splash' % P)
-    for i in range(5):
-        time.sleep(.6)
-        ekran('acilis%d' % i)
+    sh('adb shell am start -n tv.sine.app/tv.sine.Main')
     son = None
     for _ in range(60):
         time.sleep(3)
@@ -88,96 +61,36 @@ def basla():
             son = e
     if not ws:
         raise RuntimeError('arayüz açılmadı: %r' % son)
-    for _ in range(40):
-        d = js('S.durum()', 3)
-        if isinstance(d, dict) and d.get('hat'):
+
+    for _ in range(30):
+        if js("typeof window.S?.test==='function'",1):
             break
-    yazi('eski Kodi hâlâ açık', bool(sh('adb shell pidof org.xbmc.kodi')), 'açılış perdesi kalktı', js("!document.querySelector('#ilk')"))
-    yazi('durum', d)
-    time.sleep(8)
+    assert js("typeof window.S?.test==='function'"), "arayüz yüklenmedi"
     ekran('ana')
-
-
-def KL():
-    return 'mInputShown=true' in sh('adb shell dumpsys input_method')
-
-
-SEC = "document.querySelector(%r).click()"
-ORTA = "[...document.querySelectorAll('.o .ls')].find(e=>e.innerText.includes(%r)).click()"
-SIFIR = "while(S.durum().ust&&S.geri());"
-
-
-def kaynak():
-    js(SIFIR + SEC % '[data-v=kes]', 3)
-    js(SEC % '#ki [data-kl]', 4)
-
-
-def gez():
-    yazi('sürüm', rpc('Application.GetProperties', "{properties:['version']}"))
-    yazi('menü sesi', rpc('Settings.GetSettingValue', "{setting:'audiooutput.guisoundmode'}"))
-    yazi('manifest yönü', sh('adb shell dumpsys package tv.sine.app | grep -c landscape'))
-    yazi('yardımcı', rpc('Addons.GetAddonDetails', "{addonid:'service.sine',properties:['enabled']}"))
-    yazi('eklenti', rpc('Addons.GetAddons', "{type:'xbmc.addon.video',enabled:true}"))
-    js(SEC % '[data-v=kes]', 5)
-    ekran('kesfet')
-    js(SEC % '#ki [data-kl]', 5)
-    ekran('klasor')
-    js(ORTA % 'Doğrudan', 1)
-    ekran('kart')
-    js(SEC % '.o:last-child [data-oy]', 9)
-    js("document.querySelector('#pl').classList.remove('ui')", 1)
-    ekran('dik')
-    yazi('oynuyor', js('S.durum()'))
-    js(SEC % '#bu', 4)
-    js("document.querySelector('#pl').classList.add('ui')", 1)
-    ekran('yan')
-    yazi('yan ölçü', js('[innerWidth,innerHeight]'))
-    js('S.geri()', 3)
-    ekran('dik_yeniden')
-    js('S.geri()', 2)
+    js('S.test();true',3)
+    for _ in range(35):
+        state=js('S.durum()',1)
+        if state.get('ready') and state.get('time',0)>1:
+            break
+    yazi('Oynatıcı',state)
+    assert state.get('ready') and state.get('time',0)>1, "video başlamadı"
+    ekran('video')
+    js("document.querySelector('[data-m=dah]').click()",1)
+    ekran('goruntu')
+    js("document.querySelector('[data-mode=zoom]').click()",1)
+    assert not js("document.querySelector('#sh').classList.contains('on')")
+    js("document.querySelector('#bu').click()",2)
+    ekran('yatay')
+    assert js('S.durum().tamE')
+    js('S.geri()',2)
+    js("document.querySelector('#pm').click()",2)
     ekran('mini')
-    yazi('mini', js('S.durum()'))
-    js("document.querySelectorAll('#mini button')[1].click()", 3)
-    kaynak()
-    js(ORTA % 'soran', 1)
-    js(SEC % '.o:last-child [data-oy]', 6)
-    ekran('secim')
-    yazi('pencere', js("document.querySelector('#dg').innerText"))
-    js("document.querySelectorAll('#dg .ls')[1].click()", 7)
-    ekran('secim_sonrasi')
-    yazi('seçimden sonra', js('S.durum()'))
-    js(SEC % '#px', 3)
-    kaynak()
-    js("[...document.querySelectorAll('.o .ls')].find(e=>/^Ara/.test(e.innerText)).click()", 4)
-    ekran('klavye')
-    yazi('eklenti arama klavyesi', KL())
-    yazi('klavye', js("document.querySelector('#dg').innerText"))
-    js("(i=>{i.value='gece';document.querySelector('#dg form').requestSubmit()})(document.querySelector('#dg input'))", 5)
-    ekran('arama_sonucu')
-    yazi('sonuç', js("document.querySelector('.o:last-child').innerText"))
-    js(SIFIR + SEC % '#tara', 3)
-    ekran('sine_arama')
-    yazi('sine arama klavyesi', KL())
-    js(SIFIR + SEC % '[data-v=pro]', 1)
-    js(SEC % '[data-z=kodi]', 6)
-    ekran('kodi')
-    js("Android.gonder(JSON.stringify({jsonrpc:'2.0',id:'v',method:'JSONRPC.NotifyAll',params:{sender:'sine',message:'sine',data:{b:['ActivateWindow(Videos,plugin://plugin.video.deneme/?ara,return)']}}}))", 6)
-    ekran('kodi_yazi')
-    yazi('kodi ekranı klavyesi', KL())
-    sh('adb shell input text deniz')
-    sh('adb shell input keyevent 66')
-    time.sleep(4)
-    ekran('kodi_sonuc')
-    js('S.kodiBitti()', 4)
-    ekran('donus')
-    open('basarili', 'w').write('1')
-
+    assert js("document.querySelector('#mini').classList.contains('on')")
+    js("document.querySelectorAll('#mini button')[1].click()",1)
+    assert not js('S.durum().ready')
+    open('basarili','w').write('1')
 
 try:
     basla()
-    gez()
-except Exception as e:
-    yazi('HATA', repr(e))
-    ekran('hata')
-open(C + '/logcat.txt', 'w').write(sh("adb logcat -d | grep -i -E 'sine|kodi|xbmc|AndroidRuntime|DEBUG' | tail -700"))
-open(C + '/kodi.log', 'w').write(sh('adb shell "tail -500 %s/.kodi/temp/kodi.log"' % V))
+finally:
+    yazi(sh("adb logcat -d -s AndroidRuntime:E chromium:E VLC:E | tail -80"))

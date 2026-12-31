@@ -1,21 +1,21 @@
 # Sine
 
-Kodi 21.3 üzerine kurulu, telefonda dik kullanılan film ve dizi arayüzü. Alttaki motor Kodi'dir; arayüz onu yerel bağlantıyla yönetir.
+Android 11 ve üzeri ARM64 telefonlar için bağımsız film ve dizi oynatıcısı. 1.0.14 sürümünden itibaren Kodi kurulumu, servisleri ve eklentileri kullanılmaz. Uygulamanın kendi libVLC oynatıcısı vardır.
 
-- `web/` dik arayüz, `java/` Android kabuğu, `kodi/service.sine` Kodi içindeki yardımcı
-- `arac/` resmî Kodi paketini alıp Sine'ye çeviren araçlar
+## Kullanım
 
-Sine, Kodi Vakfı ile bağlantılı değildir. Kodi GPL-2.0-or-later lisanslıdır; kaynağı: https://github.com/xbmc/xbmc (21.3-Omega). Bu depodaki kod da GPL-2.0-or-later altındadır. Yazı tipleri SIL OFL lisanslıdır. Bu ürün TMDB API'sini kullanır ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.
+Profil bölümünden Real-Debrid hesabını bağla. Anahtar Android Keystore ile şifrelenir. Güvenli saklama başarısız olursa sadece açık oturumda kullanılabilir. Özel anahtarını paylaşma.
 
-### Telefon kurulumu ve kullanım
+Film veya dizi seçilince tarama otomatik başlar. Sezon ve bölüm sırası küçükten büyüğe, kaynak sırası çözünürlük ve dosya boyutuna göre büyükten küçüğedir. Kişi simgesi kaynağın bildirdiği paylaşan sayısını gösterir. Torrent seçimi Real-Debrid hesabına kayıt ekleyebilir. Geri dönmek bu kaydı silmez. Yalnızca erişim hakkın olan içeriği kullan.
 
-ARM64 deneme sürümü Sine Test adıyla kurulur. SINE_TEST_APK=1 ile derlendiğinde paket tv.sine.deneme, Kodi bağlantı noktası 47392 olur. Normal sürümün ayarları taşınmaz.
+Katalog ve bölüm bilgileri Cinemeta üzerinden, isteğe bağlı film bilgileri TMDB üzerinden gelir. Sağlayıcılar başlık kimliğini ve varsa bölüm bilgisini alır. Özel manifest adreslerini yalnızca güvendiğin servislerden ekle. Doğrudan oynatma adresleri Sine geçmişinde tutulmaz.
 
-1. Profil → Real-Debrid hesabı → API anahtarımı aç. Tarayıcıda hesabına giriş yap. Kişisel anahtarı kopyala ve Hesabı bağla ile açılan Android penceresine yapıştır. Paylaşma. Anahtar Android Keystore destekli AES-GCM ile saklanır. Bu cihazdan kaldır yerel anahtarı siler. Servisteki erişimi iptal etmek için Real-Debrid üzerinden anahtarı yenile.
-2. Büyüteçle ara. TMDB bağlı değilken arama metni Cinemeta’ya iletilir. TMDB bağlıysa ayrıntıda Torrent tara düğmesini seç. Dizi için sezon ve bölümü gir.
-3. Sağlayıcılar bölümünde film ve dizi listelerini ayrı düzenleyebilirsin. HTTPS Stremio manifest.json adresi, film için YTS veya dizi için EZTV kabul edilir. Genel adresler şifresiz saklanır. Özel manifestler için Kur ve Yapıştır düğmelerini kullan. Bunlar yalnızca açık oturumda tutulur. Gizli anahtar içeren URL kullanma. Android WebView erişimi için CORS desteği gerekir.
-4. Taramayı başlat. Servislere IMDb kodu, gerektiğinde sezon ve bölüm bilgisi gider. Bir sonuç seçtiğinde torrent Real-Debrid hesabına eklenir. Yalnızca erişim hakkın olan içeriği kullan. Dosya belirsizse liste açılır. Hazır olunca Sine içindeki Kodi oynatıcısına gönderilir. Geri dönmek hesaba eklenen kaydı silmez. İki dakika civarında bekleme sonunda aynı satıra tekrar dokunarak durumu kontrol edebilirsin.
+Görüntü, ses ve gömülü altyazı ayarları oynatıcıdadır. Yerel SRT için Dosya seç düğmesini kullan. Otomatik internet altyazısı araması yoktur.
 
-En fazla dört eşzamanlı istek ve ElfHosted için 20, diğer sağlayıcılar için sekiz saniye sınırı vardır. Stremio için ilk 500 kayıt, EZTV için en çok beş sayfa taranır. Sıralamada kaynak alan adı sayısı, bildirilen paylaşan sayısı ve çözünürlük kullanılır. Aynı dizinden beslenen sağlayıcılar olabilir. Sonuçlarda önbellek veya hız garantisi yoktur.
+## Derleme ve test
 
-Testler için node --test deneme/*.test.js komutunu çalıştır. Ölçümler ve sınırlamalar KAYNAKLAR.md içindedir.
+Android SDK 35, JDK 17, Python 3, Node.js ve bir Android imza anahtarı kullan. ANDROID_HOME, IMZA_DOSYA ve IMZA_SIFRE değişkenlerini tanımla. Üretim paketi için `bash arac/derle.sh Sine.apk`, x86_64 emülatör için `DENEME=1 bash arac/derle.sh sine-test.apk` çalıştır. GITHUB_RUN_NUMBER Android sürümünü belirler. Testleri `node --test deneme/*.test.js` ile çalıştır.
+
+## Lisanslar
+
+Sine GPL-2.0-or-later. [VideoLAN libVLC 3.6.5](https://code.videolan.org/videolan/libvlcjni) dinamik bağlıdır. [LGPL 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html). [VLC kaynakları](https://code.videolan.org/videolan/vlc). Yazı tipleri SIL OFL. Bu ürün TMDB API'sini kullanır ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.

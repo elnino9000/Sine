@@ -1,4 +1,4 @@
-# Sine için sağlayıcı karşılaştırması
+# Önceki sürümlerde sağlayıcı karşılaştırması
 
 Tek ağdan yapılan örnek HTTP sorguları. Video indirilmedi. Kayıt sayıları sağlayıcı yanıtlarından gelir. Her kayıt farklı bir oynatılabilir video anlamına gelmez.
 

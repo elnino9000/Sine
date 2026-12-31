@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<addon id="service.sine" name="Sine" version="1.0.0" provider-name="Sine">
-<requires><import addon="xbmc.python" version="3.0.0"/></requires>
-<extension point="xbmc.service" library="servis.py"/>
-<extension point="xbmc.addon.metadata"><summary lang="en_GB">Sine bridge</summary><description lang="en_GB">Connects the Sine phone interface with Kodi.</description><platform>all</platform><license>GPL-2.0-or-later</license></extension>
-</addon>
