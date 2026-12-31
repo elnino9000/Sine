@@ -96,6 +96,8 @@ def kaynak():
 def gez():
     yazi('sürüm', rpc('Application.GetProperties', "{properties:['version']}"))
     yazi('yardımcı', rpc('Addons.GetAddonDetails', "{addonid:'service.sine',properties:['enabled']}"))
+    js("Android.gonder(JSON.stringify({jsonrpc:'2.0',id:'u',method:'JSONRPC.NotifyAll',params:{sender:'sine',message:'sine',data:{b:['UpdateLocalAddons']}}}))", 6)
+    yazi('dosyalar', sh('adb shell ls -la %s/.kodi/addons' % V))
     yazi('eklenti', rpc('Addons.SetAddonEnabled', "{addonid:'plugin.video.deneme',enabled:true}"), rpc('Addons.GetAddons', "{type:'xbmc.addon.video',enabled:true}"))
     js(SEC % '[data-v=kes]', 5)
     ekran('kesfet')
