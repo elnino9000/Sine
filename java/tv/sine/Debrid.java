@@ -60,8 +60,14 @@ final class Debrid {
         return new String(c.doFinal(Base64.decode(prefs.getString("data",""), 2)), "UTF-8");
     }
 
+    private final DebridRoute route = new DebridRoute();
+
     private JSONObject api(String token, String path, String form) throws Exception {
-        HttpURLConnection c = (HttpURLConnection)new URL("https://api.real-debrid.com/rest/1.0/" + path).openConnection();
+        return route.execute(form == null, host -> request(host,token,path,form));
+    }
+
+    private JSONObject request(String host, String token, String path, String form) throws Exception {
+        HttpURLConnection c = (HttpURLConnection)new URL("https://" + host + "/rest/1.0/" + path).openConnection();
         try {
             c.setInstanceFollowRedirects(false);
             c.setUseCaches(false);
@@ -117,6 +123,8 @@ final class Debrid {
             return error("Zaman aşımı · Real-Debrid yanıt vermedi. Tekrar dene.");
         if (e instanceof org.json.JSONException)
             return error("Real-Debrid beklenen hesap veya veri biçimini döndürmedi. Farklı bir ağda tekrar dene.");
+        if (e instanceof SocketException)
+            return error("Real-Debrid bağlantısı kesildi. Hesap ekranından bağlantıyı tekrar kontrol et. (SocketException)");
         if (e instanceof IOException)
             return error("Ağ bağlantısı kesildi. Başka bir ağda tekrar dene. (" + e.getClass().getSimpleName() + ")");
         return error("İşlem tamamlanamadı. (" + e.getClass().getSimpleName() + ")");
@@ -138,7 +146,7 @@ final class Debrid {
                 sessionToken = token;
             }
         }
-        return new JSONObject().put("type",type).put("temporary",temporary());
+        return new JSONObject().put("type",type).put("temporary",temporary()).put("host",route.host());
     }
 
     @JavascriptInterface public void login(int id) {

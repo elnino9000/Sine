@@ -139,7 +139,7 @@ function rdAccount(){
    try{
      const user=await Debrid.call(op);
      status.textContent=op==='logout'?'Anahtar cihazdan kaldırıldı.':(user.type==='premium'?'Premium hesap bağlı.':'Hesap bağlı. Premium üyeliğini kontrol et.')+
-       (user.temporary?' Android şifreli kaydı tamamlayamadı. Bu oturumda izleyebilirsin. Uygulamayı yeniden açınca tekrar bağlan.':'');
+       (user.host?' · '+user.host:'')+(user.temporary?' Android şifreli kaydı tamamlayamadı. Bu oturumda izleyebilirsin. Uygulamayı yeniden açınca tekrar bağlan.':'');
    }catch(e){status.textContent=e.message}
    finally{refresh();login.disabled=check.disabled=logout.disabled=false}
  }
